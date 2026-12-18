@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { isVisibleFocusable } from './focus';
 
 export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
 
@@ -224,14 +225,15 @@ export function Menu({
   }, [anchor]);
 
   useEffect(() => {
-    panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
+    const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter(isVisibleFocusable);
+    (items.find((item) => item.getAttribute('aria-checked') === 'true') ?? items[0])?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
         requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
+        const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter(isVisibleFocusable);
         const index = items.indexOf(document.activeElement as HTMLElement);
         const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
         items[(next + items.length) % items.length]?.focus();
