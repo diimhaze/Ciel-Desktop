@@ -37,11 +37,28 @@ export function startKaraoke(): () => void {
   let deckGeneration = -1;
   const tracks = new Map<string, TrackAudio>();
   const aborts = new AbortController();
-  const worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' });
+  let worker: Worker;
+  try { worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' }); }
+  catch {
+    useKaraoke.setState({ status: 'failed', latencySec: 0 });
+    return () => useKaraoke.setState({ status: 'off' });
+  }
   let current = '';
 
   const post = (m: KaraokeMessage, transfer: Transferable[] = []) => node?.port.postMessage(m, transfer);
   const fail = () => useKaraoke.setState({ status: 'failed' });
+  const failWorker = () => {
+    if (stopped) return;
+    stopped = true;
+    aborts.abort();
+    worker.terminate();
+    deck?.setInsert(null);
+    node?.disconnect();
+    node = null;
+    useKaraoke.setState({ status: 'failed', latencySec: 0 });
+  };
+  worker.onerror = failWorker;
+  worker.onmessageerror = failWorker;
 
   function load(id: string): TrackAudio {
     let track = tracks.get(id);
@@ -71,7 +88,8 @@ export function startKaraoke(): () => void {
     if (from >= samples.left.length) return;
     const left = samples.left.slice(from, from + WINDOW_SAMPLES);
     const right = samples.right.slice(from, from + WINDOW_SAMPLES);
-    worker.postMessage({ id: track.id, index, left, right } satisfies MaskRequest, [left.buffer, right.buffer]);
+    try { worker.postMessage({ id: track.id, index, left, right } satisfies MaskRequest, [left.buffer, right.buffer]); }
+    catch { failWorker(); }
   }
 
   worker.onmessage = (e: MessageEvent<MaskResponse>) => {
