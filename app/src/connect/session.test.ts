@@ -10,8 +10,24 @@ vi.mock('@/state/player', () => ({
   connectPlayer: { pause: mocks.pause, mirror: vi.fn(), load: mocks.load }, getPlayhead: () => ({ sec: 0 }),
   getAudio: () => null, setRemoteHooks: vi.fn(),
 }));
-import { startConnect, transferTo, useConnect } from './session';
+import { askPhoneForLyrics, startConnect, transferTo, useConnect } from './session';
 beforeEach(() => { vi.clearAllMocks(); });
+
+it('resolves concurrent lyrics requests for the same track', async () => {
+  let receive!: (event: unknown) => void;
+  mocks.onEvent.mockImplementationOnce((fn) => { receive = fn; return () => {}; });
+  mocks.send.mockResolvedValue(true);
+  useConnect.setState({ snapshot: { enabled: true, name: 'Desktop', form: 'desktop', pairing: null,
+    devices: [{ id: 'phone', connected: true } as never] }, remote: null });
+  const stop = startConnect();
+  try {
+    const track = { videoId: 'abcdefghijk', title: 'Song', artist: 'Artist', album: null, durationMs: 1000 };
+    const first = askPhoneForLyrics(track);
+    const second = askPhoneForLyrics(track);
+    receive({ kind: 'message', from: 'phone', message: { t: 'lyrics', id: track.videoId, found: false } });
+    expect(await Promise.race([Promise.all([first, second]), new Promise((r) => setTimeout(() => r('timeout'), 50))])).toEqual([null, null]);
+  } finally { stop(); }
+});
 
 it('publishes updated queue metadata for an unchanged track ID', () => {
   let changed!: (after: unknown, before: unknown) => void;

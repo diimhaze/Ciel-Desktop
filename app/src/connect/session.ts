@@ -472,7 +472,7 @@ function onEvent(event: ConnectEvent) {
       }
       return;
     case 'lyrics':
-      lyricsWaiting.get(message.id)?.(message);
+      lyricsWaiting.get(message.id)?.listener(message);
       return;
     case 'favorite':
       if (isPortable(message.id)) applyRemoteLike(message.id, message.liked);
@@ -498,7 +498,10 @@ function onEvent(event: ConnectEvent) {
 
 /** How long a lookup waits on the phone before asking the lyrics servers itself. */
 const LYRICS_WAIT_MS = 12_000;
-const lyricsWaiting = new Map<string, (answer: LyricsAnswer) => void>();
+const lyricsWaiting = new Map<string, {
+  promise: Promise<LyricsResult | null | undefined>;
+  listener: (answer: LyricsAnswer) => void;
+}>();
 
 function fromWire(l: WireLyricLine): LyricLine {
   return {
@@ -519,33 +522,34 @@ function lyricsPeer(): string | null {
   return devices.find((d) => d.id === remote)?.id ?? devices[0]?.id ?? null;
 }
 
-function askPhoneForLyrics(track: LyricsTrack): Promise<LyricsResult | null | undefined> {
+export function askPhoneForLyrics(track: LyricsTrack): Promise<LyricsResult | null | undefined> {
   const peer = lyricsPeer();
   if (!peer || !isPortable(track.videoId)) return Promise.resolve(undefined);
-  return new Promise((resolve) => {
-    const done = (value: LyricsResult | null | undefined) => {
-      clearTimeout(timer);
-      if (lyricsWaiting.get(track.videoId) === listener) lyricsWaiting.delete(track.videoId);
-      resolve(value);
-    };
-    const listener = (answer: LyricsAnswer) => {
-      if (!answer.found || !answer.lines?.length) return done(null);
-      const source = (answer.source ?? 'phone') as LyricsSourceId;
-      done(sharedResult(source, answer.label ?? 'Phone', answer.lines.map(fromWire)));
-    };
-    const timer = setTimeout(() => done(undefined), LYRICS_WAIT_MS);
-    lyricsWaiting.set(track.videoId, listener);
-    void send(peer, {
+  const existing = lyricsWaiting.get(track.videoId);
+  if (existing) return existing.promise;
+  let resolveResult!: (value: LyricsResult | null | undefined) => void;
+  const promise = new Promise<LyricsResult | null | undefined>((resolve) => { resolveResult = resolve; });
+  const done = (value: LyricsResult | null | undefined) => {
+    clearTimeout(timer);
+    if (lyricsWaiting.get(track.videoId)?.listener === listener) lyricsWaiting.delete(track.videoId);
+    resolveResult(value);
+  };
+  const listener = (answer: LyricsAnswer) => {
+    if (!answer.found || !answer.lines?.length) return done(null);
+    const source = (answer.source ?? 'phone') as LyricsSourceId;
+    done(sharedResult(source, answer.label ?? 'Phone', answer.lines.map(fromWire)));
+  };
+  const timer = setTimeout(() => done(undefined), LYRICS_WAIT_MS);
+  lyricsWaiting.set(track.videoId, { promise, listener });
+  void send(peer, {
       t: 'lyricsRequest',
       id: track.videoId,
       title: track.title,
       artist: track.artist,
       durationMs: track.durationMs,
       album: track.album,
-    }).then((sent) => {
-      if (!sent) done(undefined);
-    });
-  });
+  }).then((sent) => { if (!sent) done(undefined); }, () => done(undefined));
+  return promise;
 }
 
 export function startConnect(): () => void {
