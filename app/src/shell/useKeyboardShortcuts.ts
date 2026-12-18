@@ -15,8 +15,8 @@ function closestMatch(target: EventTarget | null, selector: string): boolean {
   return typeof (target as Element | null)?.closest === 'function' && Boolean((target as Element).closest(selector));
 }
 
-function inBlockingControl(target: EventTarget | null): boolean {
-  return closestMatch(target, '[role="menu"], [role="alertdialog"]');
+export function inBlockingControl(target: EventTarget | null): boolean {
+  return closestMatch(target, '[role="menu"], [role="alertdialog"], [role="dialog"]:not([data-full-screen])');
 }
 
 function focusSearch(navigate: ReturnType<typeof useNavigate>) {
