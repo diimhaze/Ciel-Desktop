@@ -171,6 +171,7 @@ export class YouTubeEngine {
   private adapter: SabrStreamingAdapter | null = null;
   private yt: Innertube | null = null;
   private generation = 0;
+  private generationAbort = new AbortController();
   private loading = false;
   private current: { videoId: string; client: PlayerClientName; signed: boolean } | null = null;
   /** The response the playing track streams from, when it has direct URLs; the video picture comes from it too. */
@@ -418,7 +419,7 @@ export class YouTubeEngine {
     videoId: string,
     { startSec = 0, autoplay = true, meta = null, inParty = false, youtubeOnly = false, isVideo = false, prefetch = false }: LoadOptions = {},
   ): Promise<LoadedTrack> {
-    const generation = ++this.generation;
+    const generation = this.nextGeneration();
     this.preparing = prefetch;
     this.loading = true;
     this.abandonTrack();
@@ -590,6 +591,12 @@ export class YouTubeEngine {
     if (generation !== this.generation) throw new SupersededError('Replaced by a newer load');
   }
 
+  private nextGeneration(): number {
+    this.generationAbort.abort();
+    this.generationAbort = new AbortController();
+    return ++this.generation;
+  }
+
   /** Starts the track's addon lookup. It runs to an answer, whether or not playback waits for it. */
   private lookUp(meta: TrackMeta): Lookup {
     const abort = new AbortController();
@@ -751,7 +758,7 @@ export class YouTubeEngine {
     startSec: number,
     autoplay: boolean,
   ): Promise<LoadedTrack> {
-    const generation = ++this.generation;
+    const generation = this.nextGeneration();
     this.preparing = false;
     this.loading = true;
     this.abandonTrack();
@@ -874,7 +881,7 @@ export class YouTubeEngine {
 
     const at = this.currentTimeSec();
     const wasPlaying = !this.isPaused();
-    const generation = ++this.generation;
+    const generation = this.nextGeneration();
     this.loading = true;
     trackLog.i(`upgrading to ${summary(stream.format)} from ${stream.sourceName} at ${at.toFixed(1)}s`, videoId);
     try {
@@ -1118,7 +1125,7 @@ export class YouTubeEngine {
     const reload: Promise<LoadedTrack> = picked
       ? streamForKey(playing.key, { fresh: true }).then(async (resolved) => {
           if (!resolved) throw new UnplayableError('The addon has no stream for this track');
-          const generation = ++this.generation;
+    const generation = this.nextGeneration();
           return this.startAddonStream(await this.ensurePlayer(), playing.key, resolved, playing.meta, resumeAt, wasPlaying, generation);
         })
       : this.load(playing.key, { startSec: resumeAt, autoplay: wasPlaying, meta: playing.meta, youtubeOnly: true });
@@ -1382,19 +1389,27 @@ export class YouTubeEngine {
   /** Resolves once the element has data to play, or rejects after the timeout. */
   private firstAudio(generation: number): Promise<void> {
     const audio = this.audio;
+    if (generation !== this.generation) return Promise.reject(new SupersededError('Replaced by a newer load'));
     if (audio.readyState >= (HTMLMediaElement.HAVE_FUTURE_DATA ?? 3)) return Promise.resolve();
     return new Promise((resolve, reject) => {
-      const done = () => {
+      const signal = this.generationAbort.signal;
+      const cleanup = () => {
         clearTimeout(timer);
         audio.removeEventListener('canplay', done);
+        signal.removeEventListener('abort', aborted);
+      };
+      const aborted = () => { cleanup(); reject(new SupersededError('Replaced by a newer load')); };
+      const done = () => {
+        cleanup();
         if (generation !== this.generation) reject(new SupersededError('Replaced by a newer load'));
         else resolve();
       };
       const timer = setTimeout(() => {
-        audio.removeEventListener('canplay', done);
+        cleanup();
         reject(new Error(`no audio within ${FIRST_AUDIO_TIMEOUT_MS / 1000}s`));
       }, FIRST_AUDIO_TIMEOUT_MS);
       audio.addEventListener('canplay', done);
+      signal.addEventListener('abort', aborted, { once: true });
     });
   }
 
@@ -1583,7 +1598,7 @@ export class YouTubeEngine {
 
   /** Stops the loaded track cleanly without leaving an audio element playing. */
   async stop(): Promise<void> {
-    const generation = ++this.generation;
+    const generation = this.nextGeneration();
     this.abandonTrack();
     this.current = null;
     this.direct = null;
