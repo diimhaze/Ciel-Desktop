@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { audioLabEnabled, clampAmount, clampBand, DEFAULT_AUDIO_LAB, EQ_FREQUENCIES, normalizeAudioLab, useAudioLab } from '@/state/audioLab';
 import { createAudioLabGraph } from './audioLabGraph';
 import { roomResponse } from './reverbAudioGraph';
+import { createSpatialAudioGraph } from './spatialAudioGraph';
 
 class Param {
   value = 0;
@@ -23,6 +24,22 @@ class Node {
 afterEach(() => { vi.unstubAllGlobals(); Node.nodes = []; });
 
 describe('Audio Lab', () => {
+  it('coalesces spatial filter rebuilds while a slider is dragged', () => {
+    vi.useFakeTimers();
+    for (const name of ['GainNode', 'ChannelSplitterNode', 'ChannelMergerNode', 'IIRFilterNode']) vi.stubGlobal(name, Node);
+    const ctx = { currentTime: 0, sampleRate: 44100 } as AudioContext;
+    const graph = createSpatialAudioGraph(ctx, new Node() as unknown as AudioNode, new Node() as unknown as AudioNode);
+    try {
+      const settings = { ...DEFAULT_AUDIO_LAB, spatial: true, spatialMode: 'Crossfeed' as const };
+      graph.apply(settings);
+      const initial = Node.nodes.length;
+      graph.apply({ ...settings, crossfeedCutoff: 800 });
+      graph.apply({ ...settings, crossfeedCutoff: 900 });
+      expect(Node.nodes).toHaveLength(initial);
+      vi.advanceTimersByTime(150);
+      expect(Node.nodes.length).toBeGreaterThan(initial);
+    } finally { graph.dispose(); vi.useRealTimers(); }
+  });
   it('clamps settings and persists valid controls', () => {
     expect(clampBand(99)).toBe(12);
     expect(clampBand(NaN)).toBe(0);

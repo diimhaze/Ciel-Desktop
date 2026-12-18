@@ -71,19 +71,28 @@ export function createSpatialAudioGraph(ctx: AudioContext, input: AudioNode, out
   const wet = new GainNode(ctx, { gain: 0 });
   input.connect(dry); dry.connect(output); wet.connect(output);
   let key = '';
+  let mode = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let disposeBranch: (() => void) | undefined;
   function apply(settings: AudioLabSettings) {
     const next = settings.spatialMode === 'Crossfeed'
       ? ['Crossfeed', settings.crossfeedCutoff, settings.crossfeedFeed].join(':')
       : settings.spatialMode === 'Speakers' ? ['Speakers', settings.speakerAngle].join(':') : 'Widen';
-    if (settings.spatial && next !== key) {
+    clearTimeout(timer);
+    timer = undefined;
+    const rebuild = () => {
       disposeBranch?.();
       disposeBranch = spatialBranch(ctx, input, wet, settings);
       key = next;
+      mode = settings.spatialMode;
+    };
+    if (settings.spatial && next !== key) {
+      if (!key || mode !== settings.spatialMode) rebuild();
+      else timer = setTimeout(rebuild, 120);
     }
     const amount = settings.spatial ? settings.spatialAmount : 0;
     dry.gain.setTargetAtTime(1 - amount, ctx.currentTime, .02);
     wet.gain.setTargetAtTime(amount, ctx.currentTime, .02);
   }
-  return { apply, dispose: () => { disposeBranch?.(); input.disconnect(dry); dry.disconnect(); wet.disconnect(); } };
+  return { apply, dispose: () => { clearTimeout(timer); disposeBranch?.(); input.disconnect(dry); dry.disconnect(); wet.disconnect(); } };
 }
