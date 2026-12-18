@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { isVisibleFocusable } from './focus';
 
 /**
  * The app's popup: a scrim, a 14px card that fades in with a slight zoom, a
@@ -42,7 +43,7 @@ export function Dialog({ title, description, children, actions, onClose, onSubmi
       } else if (e.key === 'Tab') {
         const controls = [...card.querySelectorAll<HTMLElement>(
           'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        )].filter((el) => !el.hidden && el.getAttribute('aria-hidden') !== 'true');
+        )].filter(isVisibleFocusable);
         const first = controls[0];
         const last = controls.at(-1);
         if (!first || !last) {
