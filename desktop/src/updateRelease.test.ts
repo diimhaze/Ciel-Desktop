@@ -33,6 +33,13 @@ const release = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('updateRelease', () => {
+  it('does not offer an installer without a published SHA-256 digest', () => {
+    const result = readRelease(release({ assets: [
+      asset('Ciel-1.12.0-win-x64.exe', { digest: null }),
+    ] }), '1.11.0', 'nsis', 'x64');
+    expect(result?.asset).toBeNull();
+  });
+
   it('uses a configured release repository when present', () => {
     expect(LATEST_RELEASE_API).toBe(process.env.CIEL_UPDATE_REPO
       ? `https://api.github.com/repos/${process.env.CIEL_UPDATE_REPO}/releases/latest` : 'https://api.github.com/repos/diimhaze/Ciel-Desktop/releases/latest');

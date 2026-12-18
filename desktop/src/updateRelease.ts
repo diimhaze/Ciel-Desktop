@@ -111,10 +111,11 @@ export function readRelease(release: unknown, currentVersion: string, kind: Inst
   if (typeof r.tag_name !== 'string' || typeof r.html_url !== 'string') return null;
   const version = r.tag_name.trim().replace(/^v/i, '');
   if (!/^\d/.test(version) || !isNewer(version, currentVersion)) return null;
+  const asset = pickAsset(r.assets, kind, arch);
   return {
     version,
     releaseUrl: r.html_url,
     notes: typeof r.body === 'string' && r.body.trim() ? r.body : null,
-    asset: pickAsset(r.assets, kind, arch),
+    asset: asset?.sha256 ? asset : null,
   };
 }

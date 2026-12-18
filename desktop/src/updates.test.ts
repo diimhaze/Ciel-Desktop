@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { EventEmitter } from 'node:events';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -74,7 +75,7 @@ it.skipIf(process.platform !== 'win32')('keeps the app open if the installer can
   const name = 'Ciel-2.0.2-win-x64.exe';
   electron.fetch.mockResolvedValueOnce(Response.json({
     tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
-    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1, digest: 'sha256:' + createHash('sha256').update(new Uint8Array([1])).digest('hex') }],
   }));
   electron.fetch.mockResolvedValueOnce(new Response(new Uint8Array([1])));
   const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
@@ -98,7 +99,7 @@ it('does not offer an installer cancelled during publication', async () => {
     : process.env.APPIMAGE ? 'Ciel-2.0.2-linux-x86_64.AppImage' : 'Ciel-2.0.2-linux-amd64.deb';
   electron.fetch.mockResolvedValueOnce(Response.json({
     tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
-    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1, digest: 'sha256:' + createHash('sha256').update(new Uint8Array([1])).digest('hex') }],
   }));
   electron.fetch.mockResolvedValueOnce(new Response(new Uint8Array([1])));
   let entered!: () => void;
@@ -130,7 +131,7 @@ it('does not remove a retry when the cancelled download finishes late', async ()
     : process.env.APPIMAGE ? 'Ciel-2.0.2-linux-x86_64.AppImage' : 'Ciel-2.0.2-linux-amd64.deb';
   electron.fetch.mockResolvedValueOnce(Response.json({
     tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
-    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1, digest: 'sha256:' + createHash('sha256').update(new Uint8Array([1])).digest('hex') }],
   }));
   let rejectFirst!: (error: Error) => void;
   electron.fetch.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectFirst = reject; }));
@@ -165,7 +166,7 @@ it('reports a failure when the installer destination cannot be opened', async ()
     : process.env.APPIMAGE ? 'Ciel-2.0.2-linux-x86_64.AppImage' : 'Ciel-2.0.2-linux-amd64.deb';
   electron.fetch.mockResolvedValueOnce(Response.json({
     tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
-    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1, digest: 'sha256:' + createHash('sha256').update(new Uint8Array([1])).digest('hex') }],
   }));
   electron.fetch.mockImplementationOnce(async () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
