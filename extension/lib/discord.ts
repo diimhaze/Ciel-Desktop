@@ -39,6 +39,7 @@ const INITIAL_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 60_000;
 const STALE_GRACE_MS = 15_000;
 const SESSION_WAIT_MS = 20_000;
+const HELLO_TIMEOUT_MS = 10_000;
 const KEEPALIVE_MS = 20_000;
 /** A cleared card with nothing new for this long: the socket goes too. */
 const IDLE_CLOSE_MS = 5 * 60_000;
@@ -150,6 +151,7 @@ export class Gateway {
   private resumeUrl: string | null = null;
   private heartbeatInterval = 0;
   private heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
+  private helloTimer: ReturnType<typeof setTimeout> | undefined;
   private keepAlive: ReturnType<typeof setInterval> | undefined;
   private awaitingAck = false;
   private lastAckAt = 0;
@@ -190,6 +192,9 @@ export class Gateway {
     this.onStatus('connecting');
     const socket = new WebSocket(this.resumeUrl ?? this.url);
     this.socket = socket;
+    this.helloTimer = setTimeout(() => {
+      if (this.socket === socket) this.drop('HELLO timed out');
+    }, HELLO_TIMEOUT_MS);
     let opened = false;
     socket.onopen = () => {
       opened = true;
@@ -197,6 +202,7 @@ export class Gateway {
       this.keepAlive ??= setInterval(() => void browser.runtime.getPlatformInfo(), KEEPALIVE_MS);
     };
     socket.onmessage = (event) => {
+      if (this.socket !== socket) return;
       // Per frame: one payload this build doesn't understand can't take the connection down.
       try {
         this.onMessage(JSON.parse(String(event.data)) as Payload);
@@ -232,6 +238,7 @@ export class Gateway {
     this.awaitingAck = false;
     this.delivered = null;
     clearTimeout(this.heartbeatTimer);
+    clearTimeout(this.helloTimer);
     clearInterval(this.keepAlive);
     this.keepAlive = undefined;
     const socket = this.socket;
@@ -286,6 +293,7 @@ export class Gateway {
         setTimeout(() => this.identify(), 150);
         break;
       case OP.HELLO: {
+        clearTimeout(this.helloTimer);
         this.heartbeatInterval = (payload.d as { heartbeat_interval: number }).heartbeat_interval;
         if (this.sequence > 0 && this.sessionId) {
           this.send(OP.RESUME, { token: this.token, session_id: this.sessionId, seq: this.sequence });

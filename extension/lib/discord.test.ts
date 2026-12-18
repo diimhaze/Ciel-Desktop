@@ -6,6 +6,27 @@ const track = { videoId: 'abcdefghijk', title: 'Song', artist: 'Artist', album: 
 const options = { activityType: 'listening' as const, status: 'online' as const, useDetails: true,
   activityName: '', button1Text: '', button1Visible: true, button2Text: '', button2Visible: true };
 
+it('drops a gateway that opens without sending HELLO', () => {
+  vi.useFakeTimers();
+  let socket!: Socket;
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    onopen?: () => void;
+    onclose?: (event: { code: number }) => void;
+    close = vi.fn(() => { this.readyState = 3; this.onclose?.({ code: 1000 }); });
+    constructor() { socket = this; }
+  }
+  vi.stubGlobal('WebSocket', Socket);
+  const gateway = new Gateway('token', () => {});
+  try {
+    gateway.connect();
+    socket.onopen?.();
+    vi.advanceTimersByTime(10_001);
+    expect(socket.close).toHaveBeenCalled();
+  } finally { gateway.close(); vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
 it('replays only the newest presence when a session becomes ready', async () => {
   const send = vi.fn();
   class Socket {
