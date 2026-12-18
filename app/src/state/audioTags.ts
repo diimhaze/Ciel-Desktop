@@ -1,5 +1,19 @@
 import type { Track } from '@/data/music/types';
 
+const MAX_TAG_BYTES = 16 * 1024 * 1024;
+const DEFAULT_PREFIX_BYTES = 1024 * 1024;
+
+export async function readAudioTagPrefix(file: Blob): Promise<Uint8Array> {
+  const header = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+  let length = DEFAULT_PREFIX_BYTES;
+  if (header.length >= 10 && header[0] === 73 && header[1] === 68 && header[2] === 51 &&
+      [6, 7, 8, 9].every((i) => (header[i]! & 128) === 0)) {
+    const declared = (header[6]! << 21) | (header[7]! << 14) | (header[8]! << 7) | header[9]!;
+    length = Math.min(MAX_TAG_BYTES, Math.max(length, declared + 20));
+  }
+  return new Uint8Array(await file.slice(0, length).arrayBuffer());
+}
+
 /** Read common ID3v2 and FLAC text tags from a bounded file prefix. */
 export function applyAudioTags(track: Track, bytes: Uint8Array): Track {
   const tags: Record<string, string> = {};

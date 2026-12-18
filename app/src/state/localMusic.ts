@@ -1,7 +1,7 @@
 import { openDB, type DBSchema } from 'idb';
 import { create } from 'zustand';
 import type { Track } from '@/data/music/types';
-import { applyAudioTags } from './audioTags';
+import { applyAudioTags, readAudioTagPrefix } from './audioTags';
 
 export interface LocalMusicEntry {
   id: string;
@@ -113,9 +113,9 @@ export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
       const id = 'local:' + crypto.randomUUID();
       let track = filenameMetadata(file.name, id);
       const [prefix, duration] = await Promise.all([
-        file.slice(0, 1024 * 1024).arrayBuffer().catch(() => null), durationOf(file),
+        readAudioTagPrefix(file).catch(() => null), durationOf(file),
       ]);
-      if (prefix) track = applyAudioTags(track, new Uint8Array(prefix));
+      if (prefix) track = applyAudioTags(track, prefix);
       track.durationSec = duration;
       const entry: LocalMusicEntry = {
         id, track, name: file.name, addedAt: Date.now(),
