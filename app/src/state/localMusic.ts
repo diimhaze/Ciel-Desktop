@@ -6,7 +6,6 @@ import { applyAudioTags } from './audioTags';
 export interface LocalMusicEntry {
   id: string;
   track: Track;
-  blob: Blob;
   ext: string;
   addedAt: number;
   name: string;
@@ -14,19 +13,39 @@ export interface LocalMusicEntry {
 
 interface MusicDB extends DBSchema {
   tracks: { key: string; value: LocalMusicEntry };
+  audio: { key: string; value: Blob };
 }
 
 let connection: ReturnType<typeof openDB<MusicDB>> | undefined;
 let loadingLibrary: Promise<void> | null = null;
 let loadingChanges: Map<string, LocalMusicEntry | null> | null = null;
-const database = () => connection ??= openDB<MusicDB>('ciel-local-music', 1, {
-  upgrade(db) { db.createObjectStore('tracks', { keyPath: 'id' }); },
+const database = () => connection ??= openDB<MusicDB>('ciel-local-music', 2, {
+  upgrade(db, oldVersion, _newVersion, transaction) {
+    if (oldVersion < 1) db.createObjectStore('tracks', { keyPath: 'id' });
+    if (oldVersion < 2) db.createObjectStore('audio');
+    if (oldVersion === 1) {
+      // Move legacy blobs out of the records read by the library list.
+      void (async () => {
+        let cursor = await transaction.objectStore('tracks').openCursor();
+        while (cursor) {
+          const { blob, ...metadata } = cursor.value as LocalMusicEntry & { blob?: Blob };
+          if (blob) {
+            await transaction.objectStore('audio').put(blob, metadata.id);
+            await cursor.update(metadata);
+          }
+          cursor = await cursor.continue();
+        }
+      })().catch(() => { try { transaction.abort(); } catch { /* Already closed. */ } });
+    }
+  },
   blocking() { void connection?.then((db) => db.close()); connection = undefined; },
   terminated() { connection = undefined; },
 }).catch((error: unknown) => { connection = undefined; throw error; });
 
 export async function getLocalMusic(id: string) {
-  return (await database()).get('tracks', id);
+  const db = await database();
+  const [entry, blob] = await Promise.all([db.get('tracks', id), db.get('audio', id)]);
+  return entry && blob ? { ...entry, blob } : undefined;
 }
 
 function filenameMetadata(name: string, id: string): Track {
@@ -99,17 +118,19 @@ export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
       if (prefix) track = applyAudioTags(track, new Uint8Array(prefix));
       track.durationSec = duration;
       const entry: LocalMusicEntry = {
-        id, track, blob: file, name: file.name, addedAt: Date.now(),
+        id, track, name: file.name, addedAt: Date.now(),
         ext: file.name.split('.').pop()?.toLowerCase() || 'audio',
       };
-      await db.put('tracks', entry);
+      const tx = db.transaction(['tracks', 'audio'], 'readwrite');
+      await Promise.all([tx.objectStore('audio').put(file, id), tx.objectStore('tracks').put(entry), tx.done]);
       loadingChanges?.set(id, entry);
       set((s) => ({ entries: [entry, ...s.entries] }));
     }
     set({ loaded: true });
   },
   async remove(id) {
-    await (await database()).delete('tracks', id);
+    const tx = (await database()).transaction(['tracks', 'audio'], 'readwrite');
+    await Promise.all([tx.objectStore('tracks').delete(id), tx.objectStore('audio').delete(id), tx.done]);
     loadingChanges?.set(id, null);
     set((s) => ({ entries: s.entries.filter((entry) => entry.id !== id) }));
   },

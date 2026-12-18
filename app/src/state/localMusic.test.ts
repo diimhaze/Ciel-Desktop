@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-const db = vi.hoisted(() => ({ getAll: vi.fn(), put: vi.fn(async () => {}), delete: vi.fn(async () => {}) }));
+const db = vi.hoisted(() => {
+  const put = vi.fn(async (_store: string, _value: unknown, _key?: string) => {});
+  return { getAll: vi.fn(), put, delete: vi.fn(async () => {}), transaction: () => ({
+    objectStore: (name: string) => ({ put: (value: unknown, key?: string) => put(name, value, key), delete: async () => {} }),
+    done: Promise.resolve(),
+  }) };
+});
 vi.mock('idb', () => ({ openDB: async () => db }));
 import { useLocalMusic } from './localMusic';
 
@@ -20,6 +26,8 @@ it('keeps an import made while the library is loading', async () => {
     const loading = useLocalMusic.getState().load();
     await vi.waitFor(() => expect(db.getAll).toHaveBeenCalled());
     await useLocalMusic.getState().importFiles([file]);
+    expect(useLocalMusic.getState().entries[0]).not.toHaveProperty('blob');
+    expect(db.put).toHaveBeenCalledWith('audio', file, expect.any(String));
     resolve([]);
     await loading;
     expect(useLocalMusic.getState().entries.map((e) => e.track.title)).toEqual(['Song']);
