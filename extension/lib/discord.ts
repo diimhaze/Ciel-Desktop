@@ -475,6 +475,11 @@ export async function discordState(): Promise<DiscordState> {
   };
 }
 
+export async function refreshDiscordState(publish: (state: DiscordState) => void, read = discordState): Promise<void> {
+  try { publish(await read()); }
+  catch (error) { console.warn('Ciel: could not refresh Discord state', error); }
+}
+
 async function announce(): Promise<void> {
   listener?.(await discordState());
 }

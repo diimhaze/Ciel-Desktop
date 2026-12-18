@@ -1,10 +1,20 @@
 import { expect, it, vi } from 'vitest';
-import { buildPresence, Gateway } from './discord';
+import { buildPresence, Gateway, refreshDiscordState } from './discord';
 
 const track = { videoId: 'abcdefghijk', title: 'Song', artist: 'Artist', album: null, artworkUrl: null,
   positionMs: 0, durationMs: 1000, playbackRate: 1 };
 const options = { activityType: 'listening' as const, status: 'online' as const, useDetails: true,
   activityName: '', button1Text: '', button1Visible: true, button2Text: '', button2Visible: true };
+
+it('handles a failed Discord state refresh', async () => {
+  const publish = vi.fn();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await expect(refreshDiscordState(publish, async () => { throw new Error('Storage unavailable'); })).resolves.toBeUndefined();
+    expect(publish).not.toHaveBeenCalled();
+    expect(warning).toHaveBeenCalled();
+  } finally { warning.mockRestore(); }
+});
 
 it('drops a gateway that opens without sending HELLO', () => {
   vi.useFakeTimers();

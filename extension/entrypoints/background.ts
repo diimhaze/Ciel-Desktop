@@ -129,6 +129,6 @@ export default defineBackground(() => {
   discord.onDiscordState((data) => broadcast({ event: 'discord.state', data }));
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !Object.keys(changes).some((key) => key.startsWith('discord.'))) return;
-    void discord.discordState().then((data) => broadcast({ event: 'discord.state', data }));
+    void discord.refreshDiscordState((data) => broadcast({ event: 'discord.state', data }));
   });
 });
