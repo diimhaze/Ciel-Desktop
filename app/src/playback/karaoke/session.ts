@@ -37,6 +37,7 @@ export function startKaraoke(): () => void {
   let deckGeneration = -1;
   const tracks = new Map<string, TrackAudio>();
   const aborts = new AbortController();
+  let attachment: AbortController | null = null;
   let worker: Worker;
   try { worker = new Worker(new URL('./karaoke.worker.ts', import.meta.url), { type: 'module' }); }
   catch {
@@ -51,6 +52,7 @@ export function startKaraoke(): () => void {
     if (stopped) return;
     stopped = true;
     aborts.abort();
+    attachment?.abort();
     worker.terminate();
     deck?.setInsert(null);
     node?.disconnect();
@@ -115,6 +117,8 @@ export function startKaraoke(): () => void {
   let route: Awaited<ReturnType<typeof karaokeRoute>> = null;
 
   async function attach() {
+    attachment?.abort();
+    attachment = new AbortController();
     route = await karaokeRoute();
     if (stopped) return;
     if (!route) return fail();
@@ -137,7 +141,7 @@ export function startKaraoke(): () => void {
     deckGeneration = usePlayer.getState().deck;
     current = '';
     useKaraoke.setState({ latencySec: LATENCY / ctx.sampleRate });
-    for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: aborts.signal });
+    for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: attachment.signal });
   }
 
   function tick() {
@@ -185,6 +189,7 @@ export function startKaraoke(): () => void {
     stopped = true;
     clearInterval(timer);
     aborts.abort();
+    attachment?.abort();
     worker.terminate();
     deck?.setInsert(null);
     node?.disconnect();
