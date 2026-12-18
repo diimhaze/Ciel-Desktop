@@ -141,12 +141,17 @@ export function playbackFlush(): void {
     writing = undefined;
   }
   if (!dirty || !cache) return;
-  dirty = false;
-  const file = playbackFile();
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, JSON.stringify(cache, null, 2));
-  renameSync(temp, file);
+  try {
+    const file = playbackFile();
+    mkdirSync(dirname(file), { recursive: true });
+    const temp = `${file}.tmp`;
+    writeFileSync(temp, JSON.stringify(cache, null, 2));
+    renameSync(temp, file);
+    dirty = false;
+  } catch (error) {
+    console.error('Ciel: could not save playback', error);
+    scheduleFlush();
+  }
 }
 
 function scheduleFlush(): void {
@@ -155,4 +160,5 @@ function scheduleFlush(): void {
     writing = undefined;
     playbackFlush();
   }, 250);
+  writing.unref?.();
 }

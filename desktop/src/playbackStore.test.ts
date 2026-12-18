@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +22,24 @@ afterEach(() => {
 });
 
 describe('playbackStore', () => {
+  it('retains pending playback when a write fails', () => {
+    const blocked = join(musicDir, 'Ciel');
+    writeFileSync(blocked, 'blocked');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      playbackSet({
+        accountId: 'anonymous', track: { videoId: 'abc12345678', title: 'Retry', artists: [], album: null,
+          durationSec: 100, explicit: false, thumbnail: null, index: null, plays: null },
+        positionSec: 12, durationSec: 100, source: null, savedAt: 1700000000000,
+      });
+      expect(() => playbackFlush()).not.toThrow();
+      rmSync(blocked);
+      playbackFlush();
+      const disk = JSON.parse(readFileSync(join(musicDir, 'Ciel', 'config', 'playback.json'), 'utf8'));
+      expect(disk.track.title).toBe('Retry');
+    } finally { log.mockRestore(); }
+  });
+
   it('saves and flushes the last played track and timespan to config/playback.json', () => {
     playbackSet({
       accountId: 'anonymous',
