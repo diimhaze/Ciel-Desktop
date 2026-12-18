@@ -17,6 +17,8 @@ interface MusicDB extends DBSchema {
 }
 
 let connection: ReturnType<typeof openDB<MusicDB>> | undefined;
+let loadingLibrary: Promise<void> | null = null;
+let loadingChanges: Map<string, LocalMusicEntry | null> | null = null;
 const database = () => connection ??= openDB<MusicDB>('ciel-local-music', 1, {
   upgrade(db) { db.createObjectStore('tracks', { keyPath: 'id' }); },
   blocking() { void connection?.then((db) => db.close()); connection = undefined; },
@@ -71,9 +73,20 @@ interface LocalMusicState {
 export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
   entries: [], loaded: false,
   async load() {
+    if (loadingLibrary) return loadingLibrary;
     if (get().loaded) return;
-    const entries = await (await database()).getAll('tracks');
-    set({ entries: entries.sort((a, b) => b.addedAt - a.addedAt), loaded: true });
+    const changes = new Map<string, LocalMusicEntry | null>();
+    loadingChanges = changes;
+    loadingLibrary = (async () => {
+      const entries = await (await database()).getAll('tracks');
+      const merged = new Map(entries.map((entry) => [entry.id, entry]));
+      for (const [id, entry] of changes) {
+        if (entry) merged.set(id, entry);
+        else merged.delete(id);
+      }
+      set({ entries: [...merged.values()].sort((a, b) => b.addedAt - a.addedAt), loaded: true });
+    })().finally(() => { loadingLibrary = null; loadingChanges = null; });
+    return loadingLibrary;
   },
   async importFiles(files) {
     const db = await database();
@@ -90,12 +103,14 @@ export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
         ext: file.name.split('.').pop()?.toLowerCase() || 'audio',
       };
       await db.put('tracks', entry);
+      loadingChanges?.set(id, entry);
       set((s) => ({ entries: [entry, ...s.entries] }));
     }
     set({ loaded: true });
   },
   async remove(id) {
     await (await database()).delete('tracks', id);
+    loadingChanges?.set(id, null);
     set((s) => ({ entries: s.entries.filter((entry) => entry.id !== id) }));
   },
 }));

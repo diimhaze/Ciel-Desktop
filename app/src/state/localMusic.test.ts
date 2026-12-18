@@ -1,0 +1,27 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest';
+const db = vi.hoisted(() => ({ getAll: vi.fn(), put: vi.fn(async () => {}), delete: vi.fn(async () => {}) }));
+vi.mock('idb', () => ({ openDB: async () => db }));
+import { useLocalMusic } from './localMusic';
+
+it('keeps an import made while the library is loading', async () => {
+  let resolve!: (entries: unknown[]) => void;
+  db.getAll.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+  vi.stubGlobal('Audio', class {
+    onloadedmetadata: (() => void) | null = null;
+    onerror = null; duration = 10;
+    set src(_value: string) { queueMicrotask(() => this.onloadedmetadata?.()); }
+    removeAttribute() {} load() {}
+  });
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const file = { name: 'Artist - Song.mp3', slice: () => ({ arrayBuffer: async () => new ArrayBuffer(0) }) } as unknown as File;
+  try {
+    const loading = useLocalMusic.getState().load();
+    await vi.waitFor(() => expect(db.getAll).toHaveBeenCalled());
+    await useLocalMusic.getState().importFiles([file]);
+    resolve([]);
+    await loading;
+    expect(useLocalMusic.getState().entries.map((e) => e.track.title)).toEqual(['Song']);
+  } finally { create.mockRestore(); revoke.mockRestore(); vi.unstubAllGlobals(); }
+});
