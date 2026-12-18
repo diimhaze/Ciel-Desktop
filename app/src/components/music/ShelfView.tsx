@@ -128,7 +128,7 @@ export function ShelfArrows({
   return (
     <>
       <button
-        className={`${arrow} left-1.5`}
+        className={`${arrow} left-1.5 focus-visible:opacity-100`}
         aria-label="Previous Page"
         disabled={edges.start}
         onClick={() => page(-1)}
@@ -136,7 +136,7 @@ export function ShelfArrows({
         <ChevronLeft size={20} strokeWidth={2.4} />
       </button>
       <button
-        className={`${arrow} right-1.5`}
+        className={`${arrow} right-1.5 focus-visible:opacity-100`}
         aria-label="Next Page"
         disabled={edges.end}
         onClick={() => page(1)}
