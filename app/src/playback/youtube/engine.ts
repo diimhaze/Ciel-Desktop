@@ -1583,14 +1583,16 @@ export class YouTubeEngine {
 
   /** Stops the loaded track cleanly without leaving an audio element playing. */
   async stop(): Promise<void> {
-    this.generation++;
+    const generation = ++this.generation;
     this.abandonTrack();
     this.current = null;
     this.direct = null;
     this.addonPlaying = null;
     await this.clearExclusiveSessionAsync();
+    if (generation !== this.generation) return;
     this.audio.muted = false;
     await this.player?.unload();
+    if (generation !== this.generation) return;
     this.clearLocalAudio();
     this.adapter?.dispose();
     this.adapter = null;
