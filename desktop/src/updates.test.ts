@@ -61,6 +61,14 @@ afterEach(async () => {
   electron.failDestination = null;
 });
 
+it('bounds update checks so a stalled request cannot block later checks', async () => {
+  electron.fetch.mockRejectedValue(new Error('offline'));
+  await checkForUpdate();
+  await checkForUpdate();
+  expect(electron.fetch).toHaveBeenCalledTimes(2);
+  expect(electron.fetch.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ signal: expect.any(AbortSignal) }));
+});
+
 it.skipIf(process.platform !== 'win32')('keeps the app open if the installer cannot start', async () => {
   electron.root = await mkdtemp(join(tmpdir(), 'ciel-update-launch-'));
   const name = 'Ciel-2.0.2-win-x64.exe';

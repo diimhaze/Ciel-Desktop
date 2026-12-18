@@ -42,6 +42,7 @@ export interface UpdateSnapshot {
 type FromPage = (event: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }) => boolean;
 
 const FIRST_CHECK_DELAY_MS = 10_000;
+const CHECK_TIMEOUT_MS = 15_000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const PROGRESS_INTERVAL_MS = 150;
 
@@ -74,6 +75,7 @@ export function checkForUpdate(): Promise<void> {
       const response = await net.fetch(LATEST_RELEASE_API, {
         headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
         cache: 'no-store',
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
       });
       // 404: the repository has no release yet.
       if (!response.ok) return;
