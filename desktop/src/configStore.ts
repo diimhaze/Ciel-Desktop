@@ -14,7 +14,8 @@ function load(): void {
   if (loaded) return;
   loaded = true;
   try {
-    cache = JSON.parse(readFileSync(configFile(), 'utf8')) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(readFileSync(configFile(), 'utf8'));
+    cache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
   } catch {
     cache = {};
   }
