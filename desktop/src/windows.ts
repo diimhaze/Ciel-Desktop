@@ -1,4 +1,4 @@
-import { app, BrowserWindow, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, session, shell } from 'electron';
 
 /**
  * The app's built-in browser: sign-in windows for Google (YouTube Music),
@@ -55,6 +55,22 @@ const FINISHED: { start: RegExp; landed: RegExp; cookie: { url: string; name: st
 
 const windows = new Map<number, BrowserWindow>();
 
+export async function loadBrowserUrl(win: BrowserWindow, url: string): Promise<void> {
+  try {
+    await win.loadURL(url);
+  } catch (error) {
+    if (win.isDestroyed() || (error as { code?: string }).code === 'ERR_ABORTED') return;
+    const result = await dialog.showMessageBox(win, {
+      type: 'warning', message: 'Could not open the sign-in page.',
+      detail: 'Check your connection and try again.', buttons: ['Retry', 'Close'],
+      defaultId: 0, cancelId: 1,
+    }).catch(() => ({ response: 1 }));
+    if (win.isDestroyed()) return;
+    if (result.response === 0) await loadBrowserUrl(win, url);
+    else win.close();
+  }
+}
+
 /**
  * Electron's own user agent, read as this module loads: main.ts imports it
  * before giving everything else Chrome's (app.userAgentFallback).
@@ -95,7 +111,7 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
 
   // Popups inside a sign-in (Google's account chooser, "Continue with…") stay in this window.
   win.webContents.setWindowOpenHandler(({ url: next }) => {
-    if (opensInApp(next)) void win.loadURL(next);
+    if (opensInApp(next)) void loadBrowserUrl(win, next);
     else openExternally(next);
     return { action: 'deny' };
   });
@@ -109,7 +125,7 @@ export function openBrowserWindow(url: string, parent?: BrowserWindow | null): B
     });
   }
 
-  void win.loadURL(url);
+  void loadBrowserUrl(win, url);
   return win;
 }
 
