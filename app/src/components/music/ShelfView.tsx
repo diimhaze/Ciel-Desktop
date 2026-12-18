@@ -68,6 +68,14 @@ export function useShelfScroll<T extends HTMLElement>() {
       event.currentTarget.style.removeProperty('cursor');
       event.currentTarget.style.removeProperty('user-select');
     },
+    onLostPointerCapture: (event: ReactPointerEvent<T>) => {
+      if (drag.current?.id !== event.pointerId) return;
+      drag.current = null;
+      suppressClick.current = false;
+      event.currentTarget.style.removeProperty('scroll-snap-type');
+      event.currentTarget.style.removeProperty('cursor');
+      event.currentTarget.style.removeProperty('user-select');
+    },
     onPointerLeave: () => { if (!drag.current?.active) drag.current = null; },
     onDragStart: (event: React.DragEvent<T>) => event.preventDefault(),
     onClickCapture: (event: React.MouseEvent<T>) => {
