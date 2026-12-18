@@ -6,7 +6,7 @@
 
   <h1>Ciel</h1>
 
-  <p>A music player for Windows, macOS, Linux, and the web.</p>
+  <p>Ciel is a music player for Windows, macOS, Linux, and the web, with local playback, audio effects, and device sync.</p>
 
   <p>
     <a href="https://github.com/diimhaze/Ciel-Desktop/releases"><img src="https://img.shields.io/github/downloads/diimhaze/Ciel-Desktop/total?style=for-the-badge&amp;label=Downloads" alt="Desktop downloads"></a>

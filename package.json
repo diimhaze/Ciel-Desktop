@@ -1,5 +1,23 @@
 {
   "name": "app.ciel.haze",
+  "description": "Ciel is a music player for Windows, macOS, Linux, and the web, with local playback, audio effects, and device sync.",
+  "keywords": [
+    "ciel",
+    "music-player",
+    "desktop-app",
+    "web-player",
+    "electron",
+    "typescript",
+    "react",
+    "youtube-music",
+    "audio-player",
+    "music-streaming",
+    "equalizer",
+    "browser-extension",
+    "windows",
+    "macos",
+    "linux"
+  ],
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.11.2",
