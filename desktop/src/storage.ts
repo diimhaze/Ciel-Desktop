@@ -16,7 +16,8 @@ export class FileStorage {
 
   constructor(private readonly file: string) {
     try {
-      this.data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = parsed as Record<string, unknown>;
     } catch {
       this.data = {};
     }
