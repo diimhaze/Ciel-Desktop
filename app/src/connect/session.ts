@@ -126,6 +126,7 @@ function send(id: string, message: SessionMessage) {
 }
 
 const connected = () => useConnect.getState().snapshot?.devices.filter((d) => d.connected) ?? [];
+let transferSequence = 0;
 
 // ---- This computer sending its music to a phone --------------------------------------------
 
@@ -134,6 +135,7 @@ export async function transferTo(id: string) {
   const { queue, index, status, repeat } = usePlayer.getState();
   const device = deviceOf(id);
   if (!device?.connected) return;
+  const sequence = ++transferSequence;
   if (index < 0 || !queue[index]) {
     // Nothing here to send: just become its remote.
     enterRemote(id);
@@ -150,6 +152,11 @@ export async function transferTo(id: string) {
     repeat,
   };
   if (!(await send(id, load))) return toast(`Couldn’t reach ${device.name}`);
+  const current = usePlayer.getState();
+  if (sequence !== transferSequence || current.queue !== queue || current.index !== index) {
+    if (sequence === transferSequence) void send(id, { t: 'release', stop: true });
+    return;
+  }
   connectPlayer.pause();
   servingFor = null;
   enterRemote(id);
