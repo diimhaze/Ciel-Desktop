@@ -392,7 +392,7 @@ function publish(force = false) {
     index,
   );
   if (window.index < 0) return;
-  const key = window.tracks.map((t) => t.id).join(',') + `@${window.index}`;
+  const key = JSON.stringify([window.index, window.tracks]);
   windowPositions = window.positions;
   if (key !== lastQueueKey || force) {
     lastQueueKey = key;

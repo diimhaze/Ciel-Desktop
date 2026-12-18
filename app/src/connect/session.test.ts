@@ -1,16 +1,37 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(), pause: vi.fn(), onEvent: vi.fn(), load: vi.fn(async () => {}), setRepeat: vi.fn(), onState: vi.fn(),
+  send: vi.fn(), pause: vi.fn(), onEvent: vi.fn((_fn: (event: unknown) => void) => () => {}), load: vi.fn(async () => {}), setRepeat: vi.fn(), onState: vi.fn(), subscribe: vi.fn((_fn: (after: unknown, before: unknown) => void) => () => {}),
   state: {} as { queue: { track: unknown }[]; index: number; status: string; repeat: string },
 }));
 vi.mock('@/desktop', () => ({ desktop: { connect: { send: mocks.send, snapshot: async () => null, onEvent: mocks.onEvent } } }));
 vi.mock('@/state/player', () => ({
-  usePlayer: { getState: () => ({ ...mocks.state, setRepeat: mocks.setRepeat }), setState: mocks.onState, subscribe: () => () => {} },
+  usePlayer: { getState: () => ({ ...mocks.state, setRepeat: mocks.setRepeat }), setState: mocks.onState, subscribe: mocks.subscribe },
   connectPlayer: { pause: mocks.pause, mirror: vi.fn(), load: mocks.load }, getPlayhead: () => ({ sec: 0 }),
   getAudio: () => null, setRemoteHooks: vi.fn(),
 }));
 import { startConnect, transferTo, useConnect } from './session';
+beforeEach(() => { vi.clearAllMocks(); });
+
+it('publishes updated queue metadata for an unchanged track ID', () => {
+  let changed!: (after: unknown, before: unknown) => void;
+  mocks.subscribe.mockImplementationOnce((fn) => { changed = fn; return () => {}; });
+  mocks.onEvent.mockReturnValueOnce(() => {});
+  const track = { videoId: 'abcdefghijk', title: 'Old', artists: [], album: null };
+  mocks.state = { queue: [{ track }], index: 0, status: 'paused', repeat: 'off' };
+  useConnect.setState({ snapshot: { enabled: true, name: 'Desktop', form: 'desktop', pairing: null,
+    devices: [{ id: 'phone', name: 'Phone', connected: true } as never] }, remote: null });
+  const stop = startConnect();
+  try {
+    changed(mocks.state, { ...mocks.state, queue: [] });
+    const previous = mocks.state;
+    mocks.state = { ...previous, queue: [{ track: { ...track, title: 'New' } }] };
+    changed(mocks.state, previous);
+    expect(mocks.send).toHaveBeenCalledWith('phone', expect.objectContaining({
+      t: 'queue', tracks: [expect.objectContaining({ title: 'New' })],
+    }));
+  } finally { stop(); }
+});
 
 it('persists a repeat change from the serving phone through the player action', () => {
   let receive!: (event: unknown) => void;
