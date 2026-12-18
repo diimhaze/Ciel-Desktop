@@ -207,7 +207,7 @@ const time =
 function Progress() {
   // Pause the miniplayer's rAF scrubber while the full-screen player is open; resume as soon as it starts closing.
   const fullScreenOpen = useUi((s) => s.fullScreenPhase === 'open');
-  const { bar, elapsed, remaining, dragging, handlers } = useScrubber(fullScreenOpen);
+  const { bar, elapsed, remaining, dragging, sliderProps } = useScrubber(fullScreenOpen);
   const { sheenVisible } = useVersionSwitching();
   return (
     // The hit area: taller than the 2px line it carries.
@@ -215,7 +215,7 @@ function Progress() {
       className="group/scrub absolute inset-x-0 bottom-0 h-3.5 cursor-pointer touch-none"
       data-scrubber
       data-dragging={dragging || undefined}
-      {...handlers}
+      {...sliderProps}
     >
       <span ref={elapsed} className={`${time} left-0`} />
       <span ref={remaining} className={`${time} right-0`} />
