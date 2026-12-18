@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 /** Bit-Perfect is Windows-only (WASAPI Exclusive); macOS and Linux keep the shared Chromium output. */
 export type ExclusiveBackend = 'wasapi' | 'none';
@@ -290,7 +291,7 @@ function stopPolling(): void {
   }
 }
 
-function closeStreamProxy(): void {
+export function closeStreamProxy(): void {
   if (!activeStreamProxy) return;
   const server = activeStreamProxy;
   activeStreamProxy = null;
@@ -302,7 +303,7 @@ function closeStreamProxy(): void {
   }
 }
 
-async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
+export async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
   closeStreamProxy();
   const userAgent = `Ciel/v${app.getVersion()} (desktop; ${process.platform})`;
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -329,10 +330,11 @@ async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
         res.end();
         return;
       }
-      Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+      await pipeline(Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]), res);
     } catch {
-      if (!res.headersSent) res.writeHead(502);
-      res.end();
+      if (res.destroyed) return;
+      if (res.headersSent) res.destroy();
+      else { res.writeHead(502); res.end(); }
     }
   });
 
