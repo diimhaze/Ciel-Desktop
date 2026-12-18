@@ -83,6 +83,7 @@ export class ConnectManager {
   private netTimer: ReturnType<typeof setInterval> | null = null;
   private lastNetwork = '';
   private readonly dialling = new Set<string>();
+  private generation = 0;
 
   constructor(private readonly emit: Emit) {}
 
@@ -112,6 +113,7 @@ export class ConnectManager {
   }
 
   private halt() {
+    this.generation++;
     if (this.scanTimer) clearInterval(this.scanTimer);
     if (this.netTimer) clearInterval(this.netTimer);
     this.scanTimer = null;
@@ -248,13 +250,17 @@ export class ConnectManager {
 
   private scanSoon() {
     if (!this.enabled || this.scanning) return;
+    const generation = this.generation;
     this.scanning = this.scan().finally(() => {
       this.scanning = null;
+      if (generation !== this.generation && this.enabled) this.scanSoon();
     });
   }
 
   private async scan() {
+    const generation = this.generation;
     const [mdns, gws] = await Promise.all([browse().catch(() => [] as Found[]), gateways().catch(() => [] as string[])]);
+    if (!this.enabled || generation !== this.generation) return;
     const candidates: Found[] = [...mdns];
     // Where each paired phone was last, then the gateways: both are guesses
     // until the phone's hello says who it is.
@@ -269,7 +275,8 @@ export class ConnectManager {
       }
     }
     const seen = new Set<string>();
-    await Promise.all(candidates.map((candidate) => this.consider(candidate, seen)));
+    await Promise.all(candidates.map((candidate) => this.consider(candidate, seen, generation)));
+    if (!this.enabled || generation !== this.generation) return;
     for (const [id, entry] of this.live) {
       if (!entry.link && !seen.has(id) && !this.phones.some((phone) => phone.id === id) && this.pairing?.deviceId !== id) {
         this.live.delete(id);
@@ -279,7 +286,7 @@ export class ConnectManager {
   }
 
   /** Says hello to one candidate; resumes the session when it is a paired phone, lists it when not. */
-  private async consider(candidate: Found, seen: Set<string>) {
+  private async consider(candidate: Found, seen: Set<string>, generation = this.generation) {
     if (candidate.id && this.live.get(candidate.id)?.link) return;
     const key = `${candidate.host}:${candidate.port}`;
     if (this.dialling.has(key)) return;
@@ -287,6 +294,7 @@ export class ConnectManager {
     let peerId: string | null = null;
     try {
       const greeting = await greet(candidate.host, candidate.port, this.own(), candidate.via === 'mdns' ? 3000 : 1500);
+      if (!this.enabled || generation !== this.generation) { greeting.socket.close('off'); return; }
       const id = greeting.hello.id;
       peerId = id;
       seen.add(id);
@@ -312,6 +320,7 @@ export class ConnectManager {
         return;
       }
       const link = await Link.resume(greeting, Buffer.from(phone.key, 'base64'), this.own(), (m) => this.onMessage(id, m));
+      if (!this.enabled || generation !== this.generation) { link.close('off'); return; }
       this.attach(id, link, found);
     } catch (error) {
       if (error instanceof HandshakeError && error.code === 'unpaired' && peerId) {

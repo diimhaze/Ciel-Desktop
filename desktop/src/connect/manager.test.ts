@@ -26,3 +26,16 @@ it('closes a greeting that arrives after pairing was cancelled', async () => {
   expect(mocks.pair).not.toHaveBeenCalled();
   expect(manager.snapshot().pairing).toBeNull();
 });
+
+it('does not dial candidates discovered after Connect is turned off', async () => {
+  let resolve!: (value: unknown) => void;
+  mocks.browse.mockReturnValueOnce(new Promise((r) => { resolve = r; }) as never);
+  const manager = new ConnectManager(vi.fn());
+  const internals = manager as unknown as { scan: () => Promise<void>; stored: { enabled: boolean }; halt: () => void };
+  const scan = internals.scan();
+  internals.stored.enabled = false;
+  internals.halt();
+  resolve([{ id: 'phone', host: '127.0.0.1', port: 1234, via: 'mdns' }]);
+  await scan;
+  expect(mocks.greet).not.toHaveBeenCalled();
+});
