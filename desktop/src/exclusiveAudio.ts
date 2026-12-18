@@ -98,7 +98,8 @@ const pending = new Map<number, { resolve: (value: unknown) => void; reject: (er
 let capabilitiesCache: ExclusiveCapabilities | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 let stateListener: ((state: ExclusiveState) => void) | null = null;
-let activeStreamProxy: Server | null = null;
+type StreamProxy = { url: string; close: () => void };
+let activeStreamProxy: StreamProxy | null = null;
 let opSeq = 0;
 
 function nativeFilenameForPlatform(platform: NodeJS.Platform): string | null {
@@ -293,8 +294,12 @@ function stopPolling(): void {
 
 export function closeStreamProxy(): void {
   if (!activeStreamProxy) return;
-  const server = activeStreamProxy;
+  const proxy = activeStreamProxy;
   activeStreamProxy = null;
+  proxy.close();
+}
+
+function closeProxyServer(server: Server): void {
   try {
     server.closeAllConnections?.();
     server.close();
@@ -303,8 +308,7 @@ export function closeStreamProxy(): void {
   }
 }
 
-export async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> {
-  closeStreamProxy();
+export async function openLoopbackHttpProxy(remoteUrl: string): Promise<StreamProxy> {
   const userAgent = `Ciel/v${app.getVersion()} (desktop; ${process.platform})`;
   const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
     const abort = new AbortController();
@@ -345,13 +349,12 @@ export async function openLoopbackHttpProxy(remoteUrl: string): Promise<string> 
       resolve();
     });
   });
-  activeStreamProxy = server;
   const addr = server.address();
   if (!addr || typeof addr === 'string') {
-    closeStreamProxy();
+    closeProxyServer(server);
     throw new Error('Failed starting local exclusive media proxy');
   }
-  return `http://127.0.0.1:${addr.port}/audio`;
+  return { url: `http://127.0.0.1:${addr.port}/audio`, close: () => closeProxyServer(server) };
 }
 
 let polling = false;
@@ -386,10 +389,13 @@ export function onExclusiveState(listener: (state: ExclusiveState) => void): voi
 }
 
 export async function startExclusivePlayback(options: ExclusiveStartOptions): Promise<ExclusiveStartResult> {
+  const seq = opSeq + 1;
   try { return await startPlayback(options); }
   catch (error) {
-    closeStreamProxy();
-    stopPolling();
+    if (seq === opSeq) {
+      closeStreamProxy();
+      stopPolling();
+    }
     const message = error instanceof Error ? error.message : 'Exclusive audio failed';
     return { ok: false, error: message, fallbackReason: message, state: { ...EMPTY_EXCLUSIVE_STATE } };
   }
@@ -438,11 +444,13 @@ async function startPlayback(options: ExclusiveStartOptions): Promise<ExclusiveS
 
   let sourcePath = typeof options.path === 'string' ? options.path : undefined;
   if (!sourcePath && !bytes && typeof options.url === 'string' && /^https?:\/\//i.test(options.url)) {
-    sourcePath = await openLoopbackHttpProxy(options.url);
+    const proxy = await openLoopbackHttpProxy(options.url);
     if (mySeq !== opSeq) {
-      closeStreamProxy();
+      proxy.close();
       return { ok: false, error: 'Cancelled by newer playback request', state: { ...EMPTY_EXCLUSIVE_STATE } };
     }
+    activeStreamProxy = proxy;
+    sourcePath = proxy.url;
   }
 
   const res = await audioRequest<ExclusiveStartResult>('start', {
