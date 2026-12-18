@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { line } from './model';
-import { lookupLyrics } from './repository';
+import { forgetLyrics, lookupLyrics, setPeerLyrics, sharedResult } from './repository';
 import { useLyricsSettings } from './settings';
 
 vi.mock('./http', () => ({ lyricsGet: async () => null }));
@@ -19,6 +19,15 @@ vi.mock('./providers', () => ({
 }));
 
 describe('lookupLyrics', () => {
+  it('separates recordings with different albums', async () => {
+    forgetLyrics();
+    setPeerLyrics(async (track) => sharedResult('lrclib', 'Phone', [line(1000, track.album ?? 'Unknown')]));
+    const track = { videoId: 'albumtest01', title: 'Song', artist: 'Artist', durationMs: 180_000, album: 'First' };
+    try {
+      expect((await lookupLyrics(track))?.lines[0]?.text).toBe('First');
+      expect((await lookupLyrics({ ...track, album: 'Second' }))?.lines[0]?.text).toBe('Second');
+    } finally { setPeerLyrics(null); forgetLyrics(); }
+  });
   it('asks again when "prefer syllable timing" changes', async () => {
     useLyricsSettings.setState({ order: ['lrclib', 'lyrics-plus'], disabled: [], preferSyllables: false });
     const track = { videoId: 'abcdefghijk', title: 'Song', artist: 'Artist', durationMs: 180_000, album: null };
