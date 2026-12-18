@@ -34,6 +34,7 @@ import { attachTrayWindow, closeToTray, refreshTrayIcon, flushDesktopSettings, o
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders, usingFallbackAppFolder } from './appPaths';
 import { setWindowFullscreen } from './windowTransitions';
+import { loadWithRecovery } from './rendererLoad';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
@@ -373,7 +374,21 @@ function createMainWindow(): void {
       pendingLink = null;
     }
   });
-  void mainWindow.loadURL(`${PAGE_ORIGIN}${initialRoute}`);
+  const window = mainWindow;
+  void loadWithRecovery(
+    () => window.loadURL(`${PAGE_ORIGIN}${initialRoute}`),
+    async (error) => {
+      console.error('Ciel: renderer failed to load', error);
+      const result = await dialog.showMessageBox({
+        type: 'error', title: 'Ciel couldn’t open',
+        message: 'The Ciel interface couldn’t be loaded.',
+        buttons: ['Retry', 'Quit'], defaultId: 0, cancelId: 1,
+      });
+      return result.response === 0;
+    },
+    () => window.isDestroyed(),
+  ).then((loaded) => { if (!loaded && !window.isDestroyed()) app.quit(); })
+    .catch((error: unknown) => { console.error('Ciel: renderer recovery failed', error); app.quit(); });
   if (DEV) mainWindow.webContents.openDevTools({ mode: 'detach' });
 }
 
