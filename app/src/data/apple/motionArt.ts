@@ -83,11 +83,14 @@ const storefront = (() => {
 })();
 
 /** An authenticated catalogue read, through the extension (Apple sends no CORS headers). */
-async function catalog(path: string, params: Record<string, string | number>): Promise<Json | null> {
+async function catalog(path: string, params: Record<string, string | number>, signal?: AbortSignal): Promise<Json | null> {
+  signal?.throwIfAborted();
   const token = await appleWebToken();
+  signal?.throwIfAborted();
   if (!token) throw new Error('Apple Music is out of reach');
   const body = await lyricsGet(urlWith(`${AMP}/${storefront}/${path}`, params), {
     route: 'extension',
+    signal,
     headers: { Authorization: `Bearer ${token}` },
   });
   if (body === null) throw new Error('Apple Music catalogue read failed');
@@ -102,14 +105,14 @@ const hitsOf = (root: Json | null, type: string): Json[] =>
  * search, then the clip inline on the hit or on its album. Null when Apple has
  * none that clears the bar.
  */
-export async function fetchTrackMotion(title: string, artist: string, album: string | null): Promise<AppleMotion | null> {
+export async function fetchTrackMotion(title: string, artist: string, album: string | null, signal?: AbortSignal): Promise<AppleMotion | null> {
   const root = await catalog('search', {
     term: songTerm(title, artist, album),
     types: 'songs',
     limit: 10,
     extend: 'editorialVideo',
     include: 'albums',
-  });
+  }, signal);
   for (const song of ranked(hitsOf(root, 'songs'), title, artist, album)) {
     const attributes = obj(song.attributes);
     const found = { title: str(attributes?.name) || null, artist: str(attributes?.artistName) || null, album: str(attributes?.albumName) || null };
@@ -119,7 +122,7 @@ export async function fetchTrackMotion(title: string, artist: string, album: str
 
     const albumId = albumIdOf(song);
     if (!albumId) continue;
-    const record = obj(((await catalog(`albums/${albumId}`, { extend: 'editorialVideo' }))?.data as Json[] | undefined)?.[0]);
+    const record = obj(((await catalog(`albums/${albumId}`, { extend: 'editorialVideo' }, signal))?.data as Json[] | undefined)?.[0]);
     const albumAttributes = obj(record?.attributes);
     const albumName = str(albumAttributes?.name);
     if (!albumAttributes || isCompilation(albumName)) continue;
@@ -130,9 +133,9 @@ export async function fetchTrackMotion(title: string, artist: string, album: str
 }
 
 /** The motion artwork for a release (AppleMusicCanvas.searchAlbum): albums carry it inline. */
-export async function fetchAlbumMotion(album: string, artist: string): Promise<AppleMotion | null> {
+export async function fetchAlbumMotion(album: string, artist: string, signal?: AbortSignal): Promise<AppleMotion | null> {
   const term = album.toLowerCase().includes(artist.toLowerCase()) ? album : `${artist} ${album}`;
-  const root = await catalog('search', { term, types: 'albums', limit: 10, extend: 'editorialVideo' });
+  const root = await catalog('search', { term, types: 'albums', limit: 10, extend: 'editorialVideo' }, signal);
   for (const record of ranked(hitsOf(root, 'albums'), album, artist, album, true)) {
     const attributes = obj(record.attributes);
     const name = str(attributes?.name);

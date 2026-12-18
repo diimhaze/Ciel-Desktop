@@ -29,6 +29,19 @@ const track: Track = {
 };
 
 describe('animatedArtDownload', () => {
+  it('stops motion lookup and fallback after cancellation', async () => {
+    vi.clearAllMocks();
+    const controller = new AbortController();
+    let resolve!: (value: null) => void;
+    mockFetchTrackMotion.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+    const work = downloadAnimatedSongArt(track, controller.signal);
+    controller.abort();
+    resolve(null);
+    expect(await work).toBeNull();
+    expect(mockFetchTrackMotion).toHaveBeenCalledWith(track.title, 'The Weeknd', 'After Hours', controller.signal);
+    expect(mockFetchAlbumMotion).not.toHaveBeenCalled();
+    expect(mockFetchCanvas).not.toHaveBeenCalled();
+  });
   it('selects the highest-bandwidth H.264 variant over HEVC in an HLS master playlist', () => {
     const master = [
       '#EXTM3U',
@@ -84,7 +97,7 @@ describe('animatedArtDownload', () => {
     // master.m3u8 + variant.m3u8 + video.mp4 once (not once per byte-range segment)
     const videoCalls = fetchMock.mock.calls.filter((c) => String(c[0]).endsWith('video.mp4'));
     expect(videoCalls).toHaveLength(1);
-    expect(mockFetchAlbumMotion).toHaveBeenCalledWith('After Hours', 'The Weeknd');
+    expect(mockFetchAlbumMotion).toHaveBeenCalledWith('After Hours', 'The Weeknd', undefined);
 
     vi.unstubAllGlobals();
   });

@@ -106,9 +106,11 @@ const canvases = new Map<string, string | null>();
  * counterpart is found with the same matcher, so a cover or a remix never
  * lends its canvas to the original.
  */
-export async function fetchCanvas(track: { videoId: string; title: string; artist: string; durationSec: number }): Promise<string | null> {
+export async function fetchCanvas(track: { videoId: string; title: string; artist: string; durationSec: number }, signal?: AbortSignal): Promise<string | null> {
+  signal?.throwIfAborted();
   if (canvases.has(track.videoId)) return canvases.get(track.videoId)!;
-  const hits = await bridge().call('spotify.searchTracks', { query: `${track.title} ${track.artist}` }, { timeoutMs: 20_000 });
+  const hits = await bridge().call('spotify.searchTracks', { query: `${track.title} ${track.artist}` }, { timeoutMs: 20_000, signal });
+  signal?.throwIfAborted();
   const pick = best(
     hits.map((h) => ({
       title: h.title,
@@ -119,7 +121,7 @@ export async function fetchCanvas(track: { videoId: string; title: string; artis
     })),
     { title: track.title, artist: track.artist, durationSec: track.durationSec > 0 ? Math.round(track.durationSec) : null },
   );
-  const url = pick ? (await bridge().call('spotify.canvas', { trackId: pick.id }, { timeoutMs: 20_000 })).url : null;
+  const url = pick ? (await bridge().call('spotify.canvas', { trackId: pick.id }, { timeoutMs: 20_000, signal })).url : null;
   canvases.set(track.videoId, url);
   if (canvases.size > 200) canvases.delete(canvases.keys().next().value!);
   return url;

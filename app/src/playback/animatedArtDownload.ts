@@ -30,6 +30,7 @@ async function fetchUrlBytes(url: string, signal?: AbortSignal): Promise<Uint8Ar
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     const onOuterAbort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
     signal?.addEventListener('abort', onOuterAbort, { once: true });
     try {
       const res = await fetch(target, { mode: 'cors', credentials: 'omit', signal: controller.signal });
@@ -205,8 +206,8 @@ export async function downloadAnimatedSongArt(
   const artist = track.artists.map((a) => a.name).join(', ');
   if (track.title.trim() && artist.trim()) {
     const motion =
-      (await fetchTrackMotion(track.title, artist, track.album?.name ?? null).catch(() => null)) ??
-      (track.album?.name ? await fetchAlbumMotion(track.album.name, artist).catch(() => null) : null);
+      (await fetchTrackMotion(track.title, artist, track.album?.name ?? null, signal).catch(() => null)) ??
+      (track.album?.name && !signal?.aborted ? await fetchAlbumMotion(track.album.name, artist, signal).catch(() => null) : null);
     if (motion && !signal?.aborted) {
       for (const candidate of [motion.url, motion.fallbackUrl]) {
         if (!candidate) continue;
@@ -225,7 +226,7 @@ export async function downloadAnimatedSongArt(
       title: track.title,
       artist,
       durationSec: track.durationSec ?? 0,
-    }).catch(() => null);
+    }, signal).catch(() => null);
     if (canvasUrl && !signal?.aborted) {
       try {
         const bytes = await fetchUrlBytes(canvasUrl, signal);
