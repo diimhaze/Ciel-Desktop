@@ -1,4 +1,5 @@
-import { Minus, Square, X } from 'lucide-react';
+import { Copy, Minus, Square, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { desktop } from '@/desktop';
 import { useCurrentPageTint } from '@/lib/usePageTint';
 
@@ -14,6 +15,19 @@ import { useCurrentPageTint } from '@/lib/usePageTint';
  */
 export function WindowControls() {
   const pageTint = useCurrentPageTint();
+  const [maximized, setMaximized] = useState(false);
+  useEffect(() => {
+    const win = desktop?.window;
+    if (!win) return;
+    let active = true;
+    let changed = false;
+    const unsubscribe = win.onStateChange?.((state) => {
+      changed = true;
+      if (active) setMaximized(state.maximized);
+    });
+    void win.state().then((state) => { if (active && !changed) setMaximized(state.maximized); }).catch(() => {});
+    return () => { active = false; unsubscribe?.(); };
+  }, []);
   if (!desktop?.windowControls) return null;
   // macOS uses its native traffic lights even with titleBarStyle:'hidden'.
   if (desktop.platform === 'darwin') return null;
@@ -37,8 +51,8 @@ export function WindowControls() {
       <button className={btn} onClick={() => controls.minimize()} aria-label="Minimize">
         <Minus size={16} strokeWidth={1.5} />
       </button>
-      <button className={btn} onClick={() => controls.maximize()} aria-label="Maximize">
-        <Square size={13} strokeWidth={1.5} />
+      <button className={btn} onClick={() => controls.maximize()} aria-label={maximized ? 'Restore' : 'Maximize'}>
+        {maximized ? <Copy size={14} strokeWidth={1.5} /> : <Square size={13} strokeWidth={1.5} />}
       </button>
       <button
         className="inline-grid size-11 place-items-center text-secondary transition-colors duration-150 hover:bg-red hover:text-white"
