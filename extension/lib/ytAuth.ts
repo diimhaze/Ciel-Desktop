@@ -1,5 +1,6 @@
 import type { YtAccount, YtAuthState, YtChannel } from '@ciel/shared/bridge';
 import { installExtensionFetchRule } from './rules';
+import { networkDeadline } from './network';
 
 /**
  * YouTube Music sign-in (prompt §5.3): the user's own browser session, used
@@ -89,7 +90,7 @@ let ruleReady: Promise<void> | null = null;
  */
 export async function signedFetch(
   url: string,
-  init: { method?: string; headers?: Record<string, string>; body?: BodyInit | null },
+  init: { method?: string; headers?: Record<string, string>; body?: BodyInit | null; signal?: AbortSignal },
   identity: Identity,
   signAs?: string,
 ): Promise<Response> {
@@ -108,7 +109,7 @@ export async function signedFetch(
   headers.set('X-Origin', origin);
   if (identity.pageId) headers.set('X-Goog-PageId', identity.pageId);
   else headers.delete('X-Goog-PageId');
-  return fetch(url, { method: init.method ?? 'GET', headers, body: init.body ?? null, credentials: 'include' });
+  return fetch(url, { method: init.method ?? 'GET', headers, body: init.body ?? null, credentials: 'include', signal: networkDeadline(init.signal) });
 }
 
 async function musicApi(endpoint: string, identity: Identity): Promise<unknown> {
