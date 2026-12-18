@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { chmod, copyFile, rename, rm } from 'node:fs/promises';
-import { once } from 'node:events';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { openExternally } from './windows';
 import { LATEST_RELEASE_API, RELEASES_PAGE, readRelease, type AvailableUpdate, type InstallKind } from './updateRelease';
@@ -114,28 +115,31 @@ async function startDownload(): Promise<void> {
   const partial = `${target}.part`;
   setDownload({ state: 'downloading', fraction: 0 });
 
-  const out = createWriteStream(partial);
   try {
     const response = await net.fetch(asset.url, { signal: controller.signal, cache: 'no-store' });
     if (!response.ok || !response.body) throw new Error(`Download failed: HTTP ${response.status}`);
     const total = asset.size ?? (Number(response.headers.get('content-length')) || null);
     const hash = createHash('sha256');
-    const reader = response.body.getReader();
     let written = 0;
     let lastReport = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      hash.update(value);
-      written += value.byteLength;
-      if (!out.write(value)) await once(out, 'drain');
-      const now = Date.now();
-      if (total && now - lastReport >= PROGRESS_INTERVAL_MS) {
-        lastReport = now;
-        setDownload({ state: 'downloading', fraction: Math.min(written / total, 1) });
-      }
-    }
-    await new Promise<void>((resolve, reject) => out.end((error?: Error | null) => (error ? reject(error) : resolve())));
+    const progress = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        hash.update(chunk);
+        written += chunk.byteLength;
+        const now = Date.now();
+        if (total && now - lastReport >= PROGRESS_INTERVAL_MS) {
+          lastReport = now;
+          setDownload({ state: 'downloading', fraction: Math.min(written / total, 1) });
+        }
+        done(null, chunk);
+      },
+    });
+    await pipeline(
+      Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
+      progress,
+      createWriteStream(partial),
+      { signal: controller.signal },
+    );
     if (asset.size !== null && written !== asset.size) throw new Error('The download is incomplete. Try again.');
     if (asset.sha256 && hash.digest('hex') !== asset.sha256) throw new Error('The download failed its SHA-256 check.');
     await rm(target, { force: true });
@@ -144,7 +148,6 @@ async function startDownload(): Promise<void> {
     readyFile = target;
     setDownload({ state: 'ready' });
   } catch (error) {
-    out.destroy();
     await rm(partial, { force: true }).catch(() => {});
     if (available !== update) return;
     if (controller.signal.aborted) setDownload({ state: 'idle' });
