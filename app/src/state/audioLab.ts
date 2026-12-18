@@ -44,6 +44,20 @@ const ranges = {
 } as const;
 type NumericSetting = keyof typeof ranges;
 const STORAGE_KEY = 'app.ciel.haze:audio-lab:v1';
+let pendingSettings: string | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+export function flushAudioLabSettings() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (pendingSettings === null) return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, pendingSettings);
+    pendingSettings = null;
+  } catch { /* Retry on the next change or page hide. */ }
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushAudioLabSettings);
 export const clampBand = (value: number) => Number.isFinite(value) ? Math.max(-12, Math.min(12, value)) : 0;
 export const clampAmount = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 25;
 
@@ -83,9 +97,10 @@ export const useAudioLab = create<AudioLabSettings & {
   update: (patch) => {
     const { update: _update, reset: _reset, ...current } = get();
     const settings = normalizeAudioLab({ ...current, ...patch });
-    // Keep store actions out of persisted settings.
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* Storage may be unavailable. */ }
     set(settings);
+    pendingSettings = JSON.stringify(settings);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushAudioLabSettings, 250);
   },
   reset: () => get().update({ ...DEFAULT_AUDIO_LAB, bands: [...FLAT_EQ] }),
 }));

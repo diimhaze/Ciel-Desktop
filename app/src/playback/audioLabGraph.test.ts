@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { audioLabEnabled, clampAmount, clampBand, DEFAULT_AUDIO_LAB, EQ_FREQUENCIES, normalizeAudioLab, useAudioLab } from '@/state/audioLab';
+import { audioLabEnabled, clampAmount, clampBand, DEFAULT_AUDIO_LAB, EQ_FREQUENCIES, flushAudioLabSettings, normalizeAudioLab, useAudioLab } from '@/state/audioLab';
 import { createAudioLabGraph } from './audioLabGraph';
 import { roomResponse } from './reverbAudioGraph';
 import { createSpatialAudioGraph } from './spatialAudioGraph';
@@ -24,6 +24,19 @@ class Node {
 afterEach(() => { vi.unstubAllGlobals(); Node.nodes = []; });
 
 describe('Audio Lab', () => {
+  it('writes slider settings once after a burst of changes', () => {
+    vi.useFakeTimers();
+    const write = vi.fn();
+    vi.stubGlobal('window', { localStorage: { setItem: write } });
+    try {
+      useAudioLab.getState().update({ reverbMix: .2 });
+      useAudioLab.getState().update({ reverbMix: .4 });
+      expect(useAudioLab.getState().reverbMix).toBe(.4);
+      expect(write).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(300);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally { flushAudioLabSettings(); vi.useRealTimers(); }
+  });
   it('coalesces spatial filter rebuilds while a slider is dragged', () => {
     vi.useFakeTimers();
     for (const name of ['GainNode', 'ChannelSplitterNode', 'ChannelMergerNode', 'IIRFilterNode']) vi.stubGlobal(name, Node);
