@@ -1,5 +1,6 @@
 import type { SpotifyAuthState, SpotifyPage, SpotifyPlaylist, SpotifyTrack } from '@ciel/shared/bridge';
 import { installSpotifyFetchRule } from './rules';
+import { networkDeadline } from './network';
 
 /**
  * Spotify (prompt §7.1), with the user's own open.spotify.com session: the
@@ -96,9 +97,9 @@ export function queryHashIn(script: string, operation: string): string | null {
   return script.match(new RegExp(`["']${operation}["']\\s*,\\s*["']query["']\\s*,\\s*["']([0-9a-f]{64})["']`))?.[1] ?? null;
 }
 
-async function text(url: string): Promise<string | null> {
+export async function spotifyText(url: string): Promise<string | null> {
   try {
-    const response = await fetch(url, { credentials: 'omit' });
+    const response = await fetch(url, { credentials: 'omit', signal: networkDeadline() });
     return response.ok ? await response.text() : null;
   } catch {
     return null;
@@ -106,7 +107,7 @@ async function text(url: string): Promise<string | null> {
 }
 
 async function readWebPlayer(): Promise<WebPlayer> {
-  const html = (await text(`${WEB_PLAYER}/`)) ?? '';
+  const html = (await spotifyText(`${WEB_PLAYER}/`)) ?? '';
   let clientVersion = '';
   const config = html.match(/<script id="appServerConfig" type="text\/plain">([^<]+)<\/script>/)?.[1];
   if (config) {
@@ -117,14 +118,14 @@ async function readWebPlayer(): Promise<WebPlayer> {
     }
   }
   const bundleUrl = html.match(/https:\/\/open\.spotifycdn\.com\/cdn\/build\/web-player\/web-player\.[0-9a-f]+\.js/)?.[0];
-  const bundle = bundleUrl ? ((await text(bundleUrl)) ?? '') : '';
+  const bundle = bundleUrl ? ((await spotifyText(bundleUrl)) ?? '') : '';
   // searchTracks is declared in the search route's chunk, which the player
   // loads on demand; its file name comes from the bundle's chunk table.
   let searchChunk = '';
   const searchId = bundle.match(/(\d+):"xpui-routes-search"/)?.[1];
   if (searchId) {
     for (const [, part] of bundle.matchAll(new RegExp(`\\b${searchId}:"([0-9a-f]{8})"`, 'g'))) {
-      searchChunk = (await text(`${CDN}xpui-routes-search.${part}.js`)) ?? '';
+      searchChunk = (await spotifyText(`${CDN}xpui-routes-search.${part}.js`)) ?? '';
       if (searchChunk) break;
     }
   }
