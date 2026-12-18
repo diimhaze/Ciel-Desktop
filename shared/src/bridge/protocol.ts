@@ -161,6 +161,7 @@ export interface DiscordNowPlaying {
 /** An addon request (desktop only). `auth` sends Ciel's token and proof (addon auth). */
 export interface AddonFetchParams extends HttpRequest {
   auth?: boolean;
+  requestId?: string;
 }
 
 /** The addon's answer; `authed` is whether it went with credentials (it may have asked for them with a 401). */
@@ -221,6 +222,7 @@ export interface BridgeMethods {
    * computer can't be verified, `network` when verification is briefly down.
    */
   'addon.fetch': { params: AddonFetchParams; result: AddonFetchResult };
+  'addon.cancel': { params: { requestId: string }; result: Record<string, never> };
   /** Whether this computer can get credentials for the addon at [url], without asking the addon. */
   'addon.checkAuth': { params: { url: string }; result: AddonAuthState };
   /** The configured addons, kept encrypted by the app (their URLs can hold private tokens). */

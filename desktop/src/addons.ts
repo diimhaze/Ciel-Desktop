@@ -336,7 +336,9 @@ const USER_AGENT = () => `Ciel/v${app.getVersion()} (desktop; ${process.platform
  * final and says why. Everything else (404, 429, 5xx) goes back to the page,
  * whose client reads them (addons/client.ts).
  */
-async function addonFetch(params: AddonFetchParams): Promise<AddonFetchResult> {
+const addonRequests = new Map<string, AbortController>();
+
+async function addonFetch(params: AddonFetchParams, signal: AbortSignal): Promise<AddonFetchResult> {
   let url: URL;
   try {
     url = new URL(params.url);
@@ -351,6 +353,7 @@ async function addonFetch(params: AddonFetchParams): Promise<AddonFetchResult> {
   for (;;) {
     const headers: Record<string, string> = { Accept: 'application/json', 'User-Agent': USER_AGENT(), ...(params.headers ?? {}) };
     let sentToken: string | null = null;
+    signal.throwIfAborted();
     if (auth) {
       Object.assign(headers, await authHeaders(url, rejected));
       sentToken = headers[TOKEN_HEADER] ?? null;
@@ -362,7 +365,7 @@ async function addonFetch(params: AddonFetchParams): Promise<AddonFetchResult> {
         headers,
         credentials: 'omit',
         // A cold-caching addon can take half a minute before it answers at all (AddonClient.kt).
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
       });
     } catch (error) {
       const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
@@ -394,8 +397,22 @@ export function isAddonRequest(request: BridgeRequest): boolean {
 export async function handleAddonRequest(request: BridgeRequest): Promise<BridgeResponse> {
   try {
     switch (request.method) {
-      case 'addon.fetch':
-        return okResponse<'addon.fetch'>(request.id, await addonFetch((request as BridgeRequest<'addon.fetch'>).params));
+      case 'addon.fetch': {
+        const params = (request as BridgeRequest<'addon.fetch'>).params;
+        const controller = new AbortController();
+        const id = params.requestId;
+        if (id) addonRequests.set(id, controller);
+        try {
+          return okResponse<'addon.fetch'>(request.id, await addonFetch(params, controller.signal));
+        } finally {
+          if (id && addonRequests.get(id) === controller) addonRequests.delete(id);
+        }
+      }
+      case 'addon.cancel': {
+        const { requestId } = (request as BridgeRequest<'addon.cancel'>).params;
+        addonRequests.get(requestId)?.abort();
+        return okResponse<'addon.cancel'>(request.id, {});
+      }
       case 'addon.checkAuth':
         await authHeaders(new URL((request as BridgeRequest<'addon.checkAuth'>).params.url), null);
         return okResponse<'addon.checkAuth'>(request.id, authState());

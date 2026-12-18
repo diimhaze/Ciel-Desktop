@@ -28,3 +28,23 @@ it('parses Retry-After seconds and HTTP dates', () => {
   expect(retryAfterMs('invalid', now)).toBeNull();
   expect(retryAfterMs('Mon, 01 Jan 2024 00:00:00 GMT', now)).toBeNull();
 });
+
+it('cancels shared requests only after the last caller aborts', async () => {
+  let wireSignal: AbortSignal | undefined;
+  bridge.call.mockImplementation((method: string, _params: unknown, options: { signal: AbortSignal }) => {
+    if (method === 'addon.cancel') return Promise.resolve({});
+    wireSignal = options.signal;
+    return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)));
+  });
+  const first = new AbortController();
+  const second = new AbortController();
+  const client = new AddonClient('https://addon.example');
+  const a = client.manifest(first.signal).catch(() => null);
+  const b = client.manifest(second.signal).catch(() => null);
+  first.abort();
+  await a;
+  expect(wireSignal?.aborted).toBe(false);
+  second.abort();
+  await b;
+  expect(wireSignal?.aborted).toBe(true);
+});
