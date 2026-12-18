@@ -20,12 +20,12 @@ export function Glyph({ Icon, color, ink }: { Icon: ComponentType<{ size?: numbe
 
 export function LinkRow({ to, icon, title, value }: { to: string; icon?: ReactNode; title: string; value?: string | null }) {
   return (
-    <PrefetchLink to={to} className={`${icon ? settingsUi.integration : settingsUi.integrationPlain} ${settingsUi.linkRow}`}>
+    <PrefetchLink to={to} className={`ciel-settings-link ${icon ? settingsUi.integration : settingsUi.integrationPlain} ${settingsUi.linkRow}`}>
       {icon}
       <span className={settingsUi.integrationName}>{title}</span>
       <span className={settingsUi.value}>
-        {value}
-        <ChevronRight size={16} />
+        {value && <span>{value}</span>}
+        <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
       </span>
     </PrefetchLink>
   );
@@ -88,7 +88,7 @@ export default function SettingsPage() {
           <form className="relative flex items-center" role="search" onSubmit={(e) => e.preventDefault()}>
             <Search size={15} strokeWidth={2.4} className="pointer-events-none absolute left-2.5 text-secondary" aria-hidden="true" />
             <input
-              className="h-[38px] w-full rounded-pill border border-search-border bg-page pt-1.5 pr-[30px] pb-[5px] pl-7 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
+              className="h-11 w-full rounded-pill border border-search-border bg-page pr-11 pl-9 type-body text-primary placeholder:text-tertiary [&::-webkit-search-cancel-button]:hidden"
               type="search"
               value={query}
               placeholder="Search settings"
@@ -100,7 +100,7 @@ export default function SettingsPage() {
             {query && (
               <button
                 type="button"
-                className="absolute right-[9px] grid size-4 place-items-center rounded-full bg-tertiary text-page"
+                className="absolute right-1 grid size-9 place-items-center rounded-full text-secondary hover:text-primary"
                 aria-label="Clear"
                 onClick={() => setQuery('')}
               >

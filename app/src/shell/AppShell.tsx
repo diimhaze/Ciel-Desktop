@@ -156,6 +156,7 @@ export function AppShell() {
 
   return (
     <div className="ciel-shell grid h-full grid-rows-[minmax(0,1fr)_auto]" data-sidebar-collapsed={sidebarCollapsed}>
+      <a href="#scrollable-page" className="ciel-skip-link">Skip to content</a>
       {/* Frameless window drag region for the desktop app. */}
       {config.desktop && (
         <div
@@ -184,6 +185,7 @@ export function AppShell() {
           <main
             ref={scrollRef}
             id="scrollable-page"
+            tabIndex={-1}
             className="absolute inset-0 overflow-x-hidden overflow-y-auto overscroll-contain pl-(--web-navigation-width) will-change-[scroll-position] [contain:strict] [scrollbar-gutter:stable] data-tint:bg-(--page-tint) data-tint:transition-[background-color] data-tint:duration-300 data-tint:ease-in max-sm:pt-(--mobile-top-bar-height) max-sm:pl-0"
           >
             <div ref={contentRef} className="min-h-full pb-[calc(var(--player-pill-height)+var(--player-bottom-offset)+40px)]">

@@ -10,15 +10,6 @@ import '@/state/cielPalette';
 import '@/styles/cielPalette.css';
 import '@/styles/cielInterface.css';
 
-// Keep keyboard focus visible while leaving pointer interactions free of focus rings.
-document.documentElement.dataset.inputMode = 'keyboard';
-window.addEventListener('pointerdown', () => { document.documentElement.dataset.inputMode = 'pointer'; }, true);
-window.addEventListener('keydown', (event) => {
-  if (['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) {
-    document.documentElement.dataset.inputMode = 'keyboard';
-  }
-}, true);
-
 const router = createBrowserRouter(routes);
 if (desktop?.onOpenLink) desktop.onOpenLink((route) => { void router.navigate(route); });
 
