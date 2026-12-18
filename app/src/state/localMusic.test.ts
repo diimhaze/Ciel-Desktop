@@ -25,7 +25,10 @@ it('keeps an import made while the library is loading', async () => {
   try {
     const loading = useLocalMusic.getState().load();
     await vi.waitFor(() => expect(db.getAll).toHaveBeenCalled());
-    await useLocalMusic.getState().importFiles([file]);
+    const progress = vi.fn();
+    await useLocalMusic.getState().importFiles([file], progress);
+    expect(progress).toHaveBeenCalledWith({ completed: 0, total: 1, name: file.name });
+    expect(progress).toHaveBeenCalledWith({ completed: 1, total: 1, name: file.name });
     expect(useLocalMusic.getState().entries[0]).not.toHaveProperty('blob');
     expect(db.put).toHaveBeenCalledWith('audio', file, expect.any(String));
     resolve([]);

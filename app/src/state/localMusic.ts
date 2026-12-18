@@ -85,9 +85,11 @@ interface LocalMusicState {
   entries: LocalMusicEntry[];
   loaded: boolean;
   load: () => Promise<void>;
-  importFiles: (files: File[]) => Promise<void>;
+  importFiles: (files: File[], onProgress?: (progress: ImportProgress) => void) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
+
+export interface ImportProgress { completed: number; total: number; name: string }
 
 export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
   entries: [], loaded: false,
@@ -107,9 +109,11 @@ export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
     })().finally(() => { loadingLibrary = null; loadingChanges = null; });
     return loadingLibrary;
   },
-  async importFiles(files) {
+  async importFiles(files, onProgress) {
     const db = await database();
+    let completed = 0;
     for (const file of files) {
+      onProgress?.({ completed, total: files.length, name: file.name });
       const id = 'local:' + crypto.randomUUID();
       let track = filenameMetadata(file.name, id);
       const [prefix, duration] = await Promise.all([
@@ -125,6 +129,7 @@ export const useLocalMusic = create<LocalMusicState>()((set, get) => ({
       await Promise.all([tx.objectStore('audio').put(file, id), tx.objectStore('tracks').put(entry), tx.done]);
       loadingChanges?.set(id, entry);
       set((s) => ({ entries: [entry, ...s.entries] }));
+      onProgress?.({ completed: ++completed, total: files.length, name: file.name });
     }
     set({ loaded: true });
   },

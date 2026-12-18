@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Music2, Play, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/PageHeader';
 import { playList } from '@/components/music/play';
-import { useLocalMusic } from '@/state/localMusic';
+import { useLocalMusic, type ImportProgress } from '@/state/localMusic';
 
 export default function LocalMusicPage() {
   const { entries, load, importFiles, remove } = useLocalMusic();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [error, setError] = useState('');
   useEffect(() => { void load().catch(() => setError('Could not open local music storage.')); }, [load]);
   const play = (index: number) => playList(entries.map((entry) => entry.track), index, {
@@ -22,12 +23,15 @@ export default function LocalMusicPage() {
           event.target.value = '';
           if (!files.length) return;
           setBusy(true); setError('');
-          try { await importFiles(files); } catch { setError('Could not import all selected files. Check available storage.'); }
-          finally { setBusy(false); }
+          try { await importFiles(files, setProgress); } catch { setError('Could not import all selected files. Check available storage.'); }
+          finally { setBusy(false); setProgress(null); }
         }} />
       <button className="inline-flex items-center gap-2 rounded-full bg-key px-4 py-2 text-white disabled:opacity-50" disabled={busy} onClick={() => input.current?.click()}>
         <FolderOpen size={18} /> {busy ? 'Importing…' : 'Import music'}
       </button>
+      {busy && progress && <p role="status" className="mt-3 text-secondary">
+        Imported {progress.completed} of {progress.total} · {progress.name}
+      </p>}
       {error && <p role="alert" className="mt-3 text-secondary">{error}</p>}
       {!entries.length && <p className="mt-6 text-secondary">Import audio files to play them from this device.</p>}
       <ul className="mt-5">
