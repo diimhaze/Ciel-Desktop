@@ -421,14 +421,23 @@ export class ConnectManager {
 
   private load() {
     try {
-      this.stored = JSON.parse(readFileSync(this.file(), 'utf8')) as Stored;
+      const value: unknown = JSON.parse(readFileSync(this.file(), 'utf8'));
+      const record = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+      this.stored = {
+        deviceId: typeof record.deviceId === 'string' ? record.deviceId : undefined,
+        name: typeof record.name === 'string' ? record.name : undefined,
+        form: isDeviceForm(record.form) ? record.form : undefined,
+        enabled: typeof record.enabled === 'boolean' ? record.enabled : undefined,
+        phones: isSealed(record.phones) ? record.phones : undefined,
+      };
     } catch {
       this.stored = {};
     }
     if (!this.stored.deviceId) this.save({ deviceId: randomId() });
     const raw = unseal(this.stored.phones);
     try {
-      this.phones = raw ? (JSON.parse(raw) as PairedPhone[]) : [];
+      const phones: unknown = raw ? JSON.parse(raw) : [];
+      this.phones = Array.isArray(phones) ? phones.filter(isPairedPhone) : [];
     } catch {
       this.phones = [];
     }
@@ -472,6 +481,26 @@ export class ConnectManager {
 function defaultName(): string {
   const host = os.hostname().replace(/\.local$/i, '');
   return process.platform === 'darwin' ? host.replace(/-/g, ' ') : host;
+}
+
+function isDeviceForm(value: unknown): value is DeviceForm {
+  return value === 'phone' || value === 'tablet' || value === 'laptop' || value === 'desktop';
+}
+
+function isSealed(value: unknown): value is Sealed {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Partial<Sealed>;
+  return typeof record.sealed === 'boolean' && typeof record.data === 'string';
+}
+
+function isPairedPhone(value: unknown): value is PairedPhone {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Partial<PairedPhone>;
+  return typeof p.id === 'string' && !!p.id && typeof p.name === 'string' &&
+    typeof p.platform === 'string' && isDeviceForm(p.form) && typeof p.key === 'string' &&
+    Buffer.from(p.key, 'base64').length === 32 && typeof p.pairedAt === 'number' &&
+    (p.host === undefined || typeof p.host === 'string') &&
+    (p.port === undefined || (Number.isInteger(p.port) && p.port > 0 && p.port <= 65535));
 }
 
 function seal(text: string): Sealed {

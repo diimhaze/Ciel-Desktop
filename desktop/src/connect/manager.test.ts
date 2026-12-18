@@ -1,4 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({
   greet: vi.fn(), browse: vi.fn(async () => []), gateways: vi.fn(async () => []),
@@ -10,6 +13,22 @@ vi.mock('./link', () => ({ greet: mocks.greet, Link: { pair: mocks.pair, resume:
 import { ConnectManager } from './manager';
 
 beforeEach(() => { vi.clearAllMocks(); });
+
+it('recovers from invalid stored Connect shapes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ciel-connect-'));
+  const file = join(dir, 'connect.json');
+  const manager = new ConnectManager(vi.fn());
+  const internals = manager as unknown as { file: () => string; load: () => void; phones: unknown[] };
+  internals.file = () => file;
+  try {
+    writeFileSync(file, 'null');
+    internals.load();
+    expect(manager.own().id).toBeTruthy();
+    writeFileSync(file, JSON.stringify({ deviceId: 'desktop', phones: { sealed: false, data: '{"bad":true}' } }));
+    internals.load();
+    expect(internals.phones).toEqual([]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 
 it('closes a greeting that arrives after pairing was cancelled', async () => {
   let resolve!: (value: unknown) => void;
