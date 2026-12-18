@@ -55,13 +55,18 @@ const THEME_KEY = 'ciel:theme';
 const FS_PANEL_KEY = 'ciel:fs-panel';
 const FS_THEME_KEY = 'ciel:fs-theme';
 
+function readPreference(key: string, session = false): string | null {
+  try { return (session ? sessionStorage : localStorage).getItem(key); }
+  catch { return null; }
+}
+
 function readInitialFsPanel(): FullScreenPanel {
-  const saved = localStorage.getItem(FS_PANEL_KEY);
+  const saved = readPreference(FS_PANEL_KEY);
   return saved === 'lyrics' || saved === 'queue' ? saved : null;
 }
 
 function readInitialFsTheme(): FullScreenTheme {
-  const saved = localStorage.getItem(FS_THEME_KEY);
+  const saved = readPreference(FS_THEME_KEY);
   return saved === 'glassy' ? 'glassy' : 'simple';
 }
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
@@ -85,7 +90,7 @@ function applyTheme(pref: ThemePreference, animate: boolean) {
 }
 
 function readInitialTheme(): ThemePreference {
-  const saved = localStorage.getItem(THEME_KEY);
+  const saved = readPreference(THEME_KEY);
   const pref: ThemePreference = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark';
   document.documentElement.dataset.theme = resolveTheme(pref);
   return pref;
@@ -120,14 +125,14 @@ export const useUi = create<UiState>()((set) => ({
   setFullScreenPhase: (phase) => set({ fullScreenPhase: phase, fullScreen: phase !== 'closed' }),
   finishCloseFullScreen: () =>
     set((s) => (s.fullScreenPhase === 'closing' ? { fullScreenPhase: 'closed', fullScreen: false } : s)),
-  sidebarCollapsed: localStorage.getItem(SIDEBAR_KEY) === '1',
+  sidebarCollapsed: readPreference(SIDEBAR_KEY) === '1',
   setSidebarCollapsed: (sidebarCollapsed) => {
     localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0');
     set({ sidebarCollapsed });
   },
   drawerOpen: false,
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
-  installBannerDismissed: sessionStorage.getItem(BANNER_KEY) === '1',
+  installBannerDismissed: readPreference(BANNER_KEY, true) === '1',
   dismissInstallBanner: () => {
     sessionStorage.setItem(BANNER_KEY, '1');
     set({ installBannerDismissed: true });
