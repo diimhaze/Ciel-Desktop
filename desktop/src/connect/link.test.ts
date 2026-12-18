@@ -84,6 +84,14 @@ afterEach(() => {
 });
 
 describe('Connect with an Android-style listener', () => {
+  it('rejects an opening socket immediately when it closes before opening', async () => {
+    class ClosedSocket extends EventTarget {
+      constructor() { super(); queueMicrotask(() => this.dispatchEvent(new Event('close'))); }
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', ClosedSocket);
+    await expect(greet('127.0.0.1', 47231, own, 100)).rejects.toMatchObject({ code: 'closed' });
+  });
   it('closes the socket when an authenticated ready frame contains invalid JSON', async () => {
     const key = Buffer.alloc(32, 1);
     const clientNonce = nonce();

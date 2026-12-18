@@ -125,7 +125,11 @@ function open(host: string, port: number, timeoutMs: number): Promise<Socket> {
     ws.addEventListener('error', () => {
       clearTimeout(timer);
       reject(new HandshakeError('unreachable'));
-    });
+    }, { once: true });
+    ws.addEventListener('close', () => {
+      clearTimeout(timer);
+      reject(new HandshakeError('closed'));
+    }, { once: true });
   });
 }
 
