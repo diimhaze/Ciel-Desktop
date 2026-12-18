@@ -19,6 +19,10 @@ export function inBlockingControl(target: EventTarget | null): boolean {
   return closestMatch(target, '[role="menu"], [role="alertdialog"], [role="dialog"]:not([data-full-screen])');
 }
 
+function modalOpen(): boolean {
+  return !!document.querySelector('[role="dialog"][aria-modal="true"]:not([data-full-screen]), [role="alertdialog"][aria-modal="true"]');
+}
+
 function focusSearch(navigate: ReturnType<typeof useNavigate>) {
   const field = document.querySelector<HTMLInputElement>('input[type="search"]');
   if (field) return field.focus();
@@ -26,6 +30,7 @@ function focusSearch(navigate: ReturnType<typeof useNavigate>) {
   // The search page is lazy: focus its field once it has rendered (for up to 3 s).
   const started = performance.now();
   const attempt = () => {
+    if (modalOpen()) return;
     const field = document.querySelector<HTMLInputElement>('input[type="search"]');
     if (field) field.focus();
     else if (performance.now() - started < 3000) setTimeout(attempt, 50);
@@ -48,6 +53,7 @@ export function useKeyboardShortcuts() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey) return;
+      if (modalOpen()) return;
       const player = usePlayer.getState();
       const command = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
