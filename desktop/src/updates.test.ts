@@ -7,7 +7,32 @@ const electron = vi.hoisted(() => ({
   root: '',
   handlers: new Map<string, (...args: never[]) => unknown>(),
   fetch: vi.fn(),
+  beforeRename: null as null | (() => Promise<void>),
+  afterPartialRemoved: null as null | (() => void),
+  failDestination: null as null | string,
 }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return {
+    ...fs,
+    createWriteStream: (...args: Parameters<typeof fs.createWriteStream>) =>
+      fs.createWriteStream(electron.failDestination ?? args[0], args[1]),
+  };
+});
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  return {
+    ...fs,
+    rename: async (...args: Parameters<typeof fs.rename>) => {
+      await electron.beforeRename?.();
+      return fs.rename(...args);
+    },
+    rm: async (...args: Parameters<typeof fs.rm>) => {
+      await fs.rm(...args);
+      if (String(args[0]).endsWith('.part')) electron.afterPartialRemoved?.();
+    },
+  };
+});
 vi.mock('electron', () => ({
   app: { getPath: () => electron.root, getVersion: () => '2.0.1' },
   ipcMain: { handle: (name: string, handler: (...args: never[]) => unknown) => electron.handlers.set(name, handler) },
@@ -22,6 +47,44 @@ afterEach(async () => {
   if (electron.root) await rm(electron.root, { recursive: true, force: true });
   electron.handlers.clear();
   electron.fetch.mockReset();
+  electron.beforeRename = null;
+  electron.afterPartialRemoved = null;
+  electron.failDestination = null;
+});
+
+it('does not remove a retry when the cancelled download finishes late', async () => {
+  electron.root = await mkdtemp(join(tmpdir(), 'ciel-update-retry-'));
+  const name = process.platform === 'win32' ? 'Ciel-2.0.2-win-x64.exe'
+    : process.platform === 'darwin' ? 'Ciel-2.0.2-mac-x64.dmg'
+    : process.env.APPIMAGE ? 'Ciel-2.0.2-linux-x86_64.AppImage' : 'Ciel-2.0.2-linux-amd64.deb';
+  electron.fetch.mockResolvedValueOnce(Response.json({
+    tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+  }));
+  let rejectFirst!: (error: Error) => void;
+  electron.fetch.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectFirst = reject; }));
+  electron.fetch.mockResolvedValueOnce(new Response(new Uint8Array([1])));
+  let releaseRename!: () => void;
+  let renameEntered!: () => void;
+  const entered = new Promise<void>((resolve) => { renameEntered = resolve; });
+  electron.beforeRename = () => {
+    renameEntered();
+    return new Promise<void>((resolve) => { releaseRename = resolve; });
+  };
+  let partialRemoved!: () => void;
+  const removed = new Promise<void>((resolve) => { partialRemoved = resolve; });
+  electron.afterPartialRemoved = partialRemoved;
+  serveUpdates(() => null, () => true);
+  await checkForUpdate();
+  const invoke = (key: string) => electron.handlers.get('ciel-update:' + key)!({} as never);
+  invoke('download');
+  invoke('cancel');
+  invoke('download');
+  await entered;
+  rejectFirst(new Error('cancelled'));
+  await removed;
+  releaseRename();
+  await vi.waitFor(() => expect(invoke('snapshot')).toMatchObject({ download: { state: 'ready' } }));
 });
 
 it('reports a failure when the installer destination cannot be opened', async () => {
@@ -39,7 +102,8 @@ it('reports a failure when the installer destination cannot be opened', async ()
   });
   serveUpdates(() => null, () => true);
   await checkForUpdate();
-  await mkdir(join(electron.root, 'updates', name + '.part'), { recursive: true });
+  electron.failDestination = join(electron.root, 'updates', name + '.part');
+  await mkdir(electron.failDestination, { recursive: true });
   const invoke = (name: string) => electron.handlers.get(name)!({} as never);
   invoke('ciel-update:download');
   await vi.waitFor(() => expect(invoke('ciel-update:snapshot')).toMatchObject({

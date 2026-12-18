@@ -1,6 +1,6 @@
 import { app, ipcMain, net, shell, type BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { chmod, copyFile, rename, rm } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
@@ -112,7 +112,7 @@ async function startDownload(): Promise<void> {
   const dir = updatesDir();
   mkdirSync(dir, { recursive: true });
   const target = join(dir, asset.name);
-  const partial = `${target}.part`;
+  const partial = `${target}.${randomUUID()}.part`;
   setDownload({ state: 'downloading', fraction: 0 });
 
   try {
@@ -149,7 +149,7 @@ async function startDownload(): Promise<void> {
     setDownload({ state: 'ready' });
   } catch (error) {
     await rm(partial, { force: true }).catch(() => {});
-    if (available !== update) return;
+    if (available !== update || abort !== controller) return;
     if (controller.signal.aborted) setDownload({ state: 'idle' });
     else setDownload({ state: 'failed', message: error instanceof Error ? error.message : 'Download failed' });
   } finally {
