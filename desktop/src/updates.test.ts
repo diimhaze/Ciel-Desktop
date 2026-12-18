@@ -8,6 +8,7 @@ const electron = vi.hoisted(() => ({
   handlers: new Map<string, (...args: never[]) => unknown>(),
   fetch: vi.fn(),
   beforeRename: null as null | (() => Promise<void>),
+  afterRename: null as null | (() => void),
   afterPartialRemoved: null as null | (() => void),
   failDestination: null as null | string,
 }));
@@ -25,7 +26,8 @@ vi.mock('node:fs/promises', async (original) => {
     ...fs,
     rename: async (...args: Parameters<typeof fs.rename>) => {
       await electron.beforeRename?.();
-      return fs.rename(...args);
+      await fs.rename(...args);
+      electron.afterRename?.();
     },
     rm: async (...args: Parameters<typeof fs.rm>) => {
       await fs.rm(...args);
@@ -48,8 +50,41 @@ afterEach(async () => {
   electron.handlers.clear();
   electron.fetch.mockReset();
   electron.beforeRename = null;
+  electron.afterRename = null;
   electron.afterPartialRemoved = null;
   electron.failDestination = null;
+});
+
+it('does not offer an installer cancelled during publication', async () => {
+  electron.root = await mkdtemp(join(tmpdir(), 'ciel-update-cancel-'));
+  const name = process.platform === 'win32' ? 'Ciel-2.0.2-win-x64.exe'
+    : process.platform === 'darwin' ? 'Ciel-2.0.2-mac-x64.dmg'
+    : process.env.APPIMAGE ? 'Ciel-2.0.2-linux-x86_64.AppImage' : 'Ciel-2.0.2-linux-amd64.deb';
+  electron.fetch.mockResolvedValueOnce(Response.json({
+    tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+  }));
+  electron.fetch.mockResolvedValueOnce(new Response(new Uint8Array([1])));
+  let entered!: () => void;
+  let release!: () => void;
+  let completed!: () => void;
+  const atRename = new Promise<void>((resolve) => { entered = resolve; });
+  const renamed = new Promise<void>((resolve) => { completed = resolve; });
+  electron.beforeRename = () => {
+    entered();
+    return new Promise<void>((resolve) => { release = resolve; });
+  };
+  electron.afterRename = completed;
+  serveUpdates(() => null, () => true);
+  await checkForUpdate();
+  const invoke = (key: string) => electron.handlers.get('ciel-update:' + key)!({} as never);
+  invoke('download');
+  await atRename;
+  invoke('cancel');
+  release();
+  await renamed;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(invoke('snapshot')).toMatchObject({ download: { state: 'idle' } });
 });
 
 it('does not remove a retry when the cancelled download finishes late', async () => {

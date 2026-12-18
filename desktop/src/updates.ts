@@ -111,8 +111,8 @@ async function startDownload(): Promise<void> {
   abort = controller;
   const dir = updatesDir();
   mkdirSync(dir, { recursive: true });
-  const target = join(dir, asset.name);
-  const partial = `${target}.${randomUUID()}.part`;
+  const target = join(dir, `${randomUUID()}-${asset.name}`);
+  const partial = `${target}.part`;
   setDownload({ state: 'downloading', fraction: 0 });
 
   try {
@@ -142,9 +142,15 @@ async function startDownload(): Promise<void> {
     );
     if (asset.size !== null && written !== asset.size) throw new Error('The download is incomplete. Try again.');
     if (asset.sha256 && hash.digest('hex') !== asset.sha256) throw new Error('The download failed its SHA-256 check.');
-    await rm(target, { force: true });
+    if (controller.signal.aborted || abort !== controller || available !== update) {
+      await rm(partial, { force: true });
+      return;
+    }
     await rename(partial, target);
-    if (available !== update) return;
+    if (controller.signal.aborted || abort !== controller || available !== update) {
+      await rm(target, { force: true }).catch(() => {});
+      return;
+    }
     readyFile = target;
     setDownload({ state: 'ready' });
   } catch (error) {
