@@ -1,15 +1,26 @@
 import { expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(), pause: vi.fn(), state: {} as { queue: { track: unknown }[]; index: number; status: string; repeat: string },
+  send: vi.fn(), pause: vi.fn(), onEvent: vi.fn(), state: {} as { queue: { track: unknown }[]; index: number; status: string; repeat: string },
 }));
-vi.mock('@/desktop', () => ({ desktop: { connect: { send: mocks.send } } }));
+vi.mock('@/desktop', () => ({ desktop: { connect: { send: mocks.send, snapshot: async () => null, onEvent: mocks.onEvent } } }));
 vi.mock('@/state/player', () => ({
-  usePlayer: { getState: () => mocks.state },
+  usePlayer: { getState: () => mocks.state, subscribe: () => () => {} },
   connectPlayer: { pause: mocks.pause, mirror: vi.fn() }, getPlayhead: () => ({ sec: 0 }),
   getAudio: () => null, setRemoteHooks: vi.fn(),
 }));
-import { transferTo, useConnect } from './session';
+import { startConnect, transferTo, useConnect } from './session';
+
+it('ignores controls from a phone that is not being served', () => {
+  let receive!: (event: unknown) => void;
+  mocks.onEvent.mockImplementationOnce((fn) => { receive = fn; return () => {}; });
+  const stop = startConnect();
+  try {
+    mocks.pause.mockClear();
+    receive({ kind: 'message', from: 'other', message: { t: 'control', action: 'pause' } });
+    expect(mocks.pause).not.toHaveBeenCalled();
+  } finally { stop(); }
+});
 
 it('does not pause a newer track after a delayed transfer', async () => {
   let resolve!: (value: boolean) => void;

@@ -461,7 +461,8 @@ function onEvent(event: ConnectEvent) {
     case 'load':
       return onLoad(from, message);
     case 'control':
-      return onControl(message);
+      if (servingFor === from) return onControl(message);
+      return;
     case 'queue':
       return onQueue(from, message.tracks, message.index);
     case 'release':
