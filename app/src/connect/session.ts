@@ -555,8 +555,16 @@ export function askPhoneForLyrics(track: LyricsTrack): Promise<LyricsResult | nu
 export function startConnect(): () => void {
   const api = desktop?.connect;
   if (!api) return () => {};
-  void api.snapshot().then((snapshot) => snapshot && useConnect.setState({ snapshot }));
-  const off = api.onEvent(onEvent);
+  let active = true;
+  let snapshotVersion = 0;
+  const off = api.onEvent((event) => {
+    if (event.kind === 'snapshot') snapshotVersion++;
+    onEvent(event);
+  });
+  const initialVersion = snapshotVersion;
+  void api.snapshot().then((snapshot) => {
+    if (active && snapshot && snapshotVersion === initialVersion) useConnect.setState({ snapshot });
+  }).catch(() => {});
   // A star tapped here repaints the phone's at once.
   const offLike = onLocalLike((id, liked) => {
     if (!isPortable(id)) return;
@@ -626,6 +634,7 @@ export function startConnect(): () => void {
   });
   trackLog.d('connect: started');
   return () => {
+    active = false;
     off();
     offLike();
     setPeerLyrics(null);

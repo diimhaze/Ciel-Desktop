@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(), pause: vi.fn(), onEvent: vi.fn((_fn: (event: unknown) => void) => () => {}), load: vi.fn(async () => {}), setRepeat: vi.fn(), onState: vi.fn(), subscribe: vi.fn((_fn: (after: unknown, before: unknown) => void) => () => {}),
+  send: vi.fn(), snapshot: vi.fn(async (): Promise<unknown> => null), pause: vi.fn(), onEvent: vi.fn((_fn: (event: unknown) => void) => () => {}), load: vi.fn(async () => {}), setRepeat: vi.fn(), onState: vi.fn(), subscribe: vi.fn((_fn: (after: unknown, before: unknown) => void) => () => {}),
   state: {} as { queue: { track: unknown }[]; index: number; status: string; repeat: string },
 }));
-vi.mock('@/desktop', () => ({ desktop: { connect: { send: mocks.send, snapshot: async () => null, onEvent: mocks.onEvent } } }));
+vi.mock('@/desktop', () => ({ desktop: { connect: { send: mocks.send, snapshot: mocks.snapshot, onEvent: mocks.onEvent } } }));
 vi.mock('@/state/player', () => ({
   usePlayer: { getState: () => ({ ...mocks.state, setRepeat: mocks.setRepeat }), setState: mocks.onState, subscribe: mocks.subscribe },
   connectPlayer: { pause: mocks.pause, mirror: vi.fn(), load: mocks.load }, getPlayhead: () => ({ sec: 0 }),
@@ -12,6 +12,21 @@ vi.mock('@/state/player', () => ({
 }));
 import { askPhoneForLyrics, startConnect, transferTo, useConnect } from './session';
 beforeEach(() => { vi.clearAllMocks(); });
+
+it('does not replace a newer event with the initial snapshot', async () => {
+  let resolve!: (value: unknown) => void;
+  let receive!: (event: unknown) => void;
+  mocks.snapshot.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+  mocks.onEvent.mockImplementationOnce((fn) => { receive = fn; return () => {}; });
+  const stop = startConnect();
+  const snapshot = { enabled: true, name: 'New', form: 'desktop', pairing: null, devices: [] };
+  try {
+    receive({ kind: 'snapshot', snapshot });
+    resolve({ ...snapshot, name: 'Old' });
+    await Promise.resolve();
+    expect(useConnect.getState().snapshot?.name).toBe('New');
+  } finally { stop(); }
+});
 
 it('resolves concurrent lyrics requests for the same track', async () => {
   let receive!: (event: unknown) => void;
