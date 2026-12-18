@@ -386,7 +386,6 @@ function publish(force = false) {
   }
   if (useConnect.getState().remote) return;
   const { queue, index } = usePlayer.getState();
-  if (index < 0) return;
   // Checked four times a second for the playhead; the queue only needs work when it moved.
   if (!force && queue === lastQueueRef && index === lastQueueIndex) return;
   lastQueueRef = queue;
@@ -395,7 +394,10 @@ function publish(force = false) {
     queue.map((e) => e.track),
     index,
   );
-  if (window.index < 0) return;
+  if (window.index < 0) {
+    window.tracks = [];
+    window.positions = [];
+  }
   const key = JSON.stringify([window.index, window.tracks]);
   windowPositions = window.positions;
   if (key !== lastQueueKey || force) {

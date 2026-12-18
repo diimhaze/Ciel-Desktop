@@ -13,6 +13,23 @@ vi.mock('@/state/player', () => ({
 import { askPhoneForLyrics, startConnect, takeBack, transferTo, useConnect } from './session';
 beforeEach(() => { vi.clearAllMocks(); });
 
+it('clears the published queue when the playing track cannot travel', () => {
+  let changed!: (after: unknown, before: unknown) => void;
+  mocks.subscribe.mockImplementationOnce((fn) => { changed = fn; return () => {}; });
+  const track = { videoId: 'abcdefghijk', title: 'Song', artists: [], album: null };
+  mocks.state = { queue: [{ track }], index: 0, status: 'playing', repeat: 'off' };
+  useConnect.setState({ snapshot: { enabled: true, name: 'Desktop', form: 'desktop', pairing: null,
+    devices: [{ id: 'phone', connected: true } as never] }, remote: null });
+  const stop = startConnect();
+  try {
+    changed(mocks.state, { ...mocks.state, queue: [] });
+    const previous = mocks.state;
+    mocks.state = { ...previous, queue: [{ track: { ...track, videoId: 'disk:local' } }] };
+    changed(mocks.state, previous);
+    expect(mocks.send).toHaveBeenCalledWith('phone', { t: 'queue', tracks: [], index: -1 });
+  } finally { stop(); }
+});
+
 it('clears the mirrored player when leaving a phone without a queue', async () => {
   mocks.state = { queue: [], index: -1, status: 'idle', repeat: 'off' };
   mocks.send.mockResolvedValue(true);
