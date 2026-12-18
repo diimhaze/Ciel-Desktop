@@ -101,7 +101,7 @@ export default function AddonsPage() {
           <AddAddon />
         </section>
         <p className={settingsUi.footer}>
-          An addon is a server you host or were given a link to. Ciel asks it for songs over plain HTTP; no code is downloaded or run.
+          An addon is a server you host or were given a link to. Ciel requests songs over HTTP or HTTPS. Verified addons require HTTPS.
           Addons are asked in this order, before YouTube Music.
         </p>
       </div>
@@ -228,7 +228,7 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       title="Add an Addon"
-      description="Paste the addon’s URL, either its root or its manifest.json. Ciel reads what it can search and stream, then asks it for tracks over plain HTTP."
+      description="Paste the addon’s URL, either its root or its manifest.json. Ciel reads what it can search and stream, then asks it for tracks."
       onClose={onClose}
       onSubmit={submit}
       actions={
@@ -263,14 +263,14 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
 }
 
 function PairDevice() {
-  const [code,setCode]=useState('');
-  const [busy,setBusy]=useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   async function pair() {
-    const bridge=getBridge();
+    const bridge = getBridge();
     if (!bridge) { toast('Ciel desktop is required'); return; }
     setBusy(true);
     try {
-      await bridge.call('addon.pair',{code},{timeoutMs:60000});
+      await bridge.call('addon.pair', { code }, { timeoutMs: 60000 });
       setCode('');
       toast('Device paired');
     } catch (error) {
@@ -279,12 +279,18 @@ function PairDevice() {
   }
   return (
     <section className={settingsUi.group}>
-      <div className="flex items-center gap-3 p-4">
-        <input aria-label="Ciel pairing code" type="password" autoComplete="off"
-          placeholder="Ciel pairing code" value={code} onChange={e=>setCode(e.currentTarget.value)}
-          className="min-w-0 flex-1 rounded-lg bg-quaternary px-3 py-2" />
-        <button disabled={busy || !code.trim()} onClick={()=>void pair()}>Pair device</button>
-      </div>
+      <form className="flex flex-col gap-3 p-4" onSubmit={(event) => { event.preventDefault(); if (!busy && code.trim()) void pair(); }}>
+        <div>
+          <h2 className={settingsUi.integrationName}>Pair Ciel device</h2>
+          <p className={settingsUi.rowDetail}>Enter the one-time code from your Ciel addon operator. Your device key stays in the OS keychain.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <input aria-label="Ciel pairing code" type="password" autoComplete="off"
+            placeholder="Ciel pairing code" value={code} onChange={(event) => setCode(event.currentTarget.value)}
+            className="min-w-0 flex-1 rounded-lg bg-quaternary px-3 py-2" />
+          <button type="submit" disabled={busy || !code.trim()}>{busy ? 'Pairing…' : 'Pair device'}</button>
+        </div>
+      </form>
     </section>
   );
 }

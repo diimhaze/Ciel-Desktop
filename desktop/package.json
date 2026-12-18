@@ -1,7 +1,7 @@
 {
   "name": "@ciel/desktop",
   "private": true,
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Ciel for Windows, macOS and Linux",
   "homepage": "https://ciel.party",
   "author": {
@@ -29,5 +29,5 @@
     "typescript": "^7.0.2",
     "vitest": "^5.0.4"
   },
-  "versionCode": 2
+  "versionCode": 3
 }
