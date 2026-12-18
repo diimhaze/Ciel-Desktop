@@ -44,7 +44,8 @@ function loadPrefs(): Pick<SleepTimerState, 'fadeOut' | 'customMinutes'> {
 
 function savePrefs() {
   const { fadeOut, customMinutes } = useSleepTimer.getState();
-  localStorage.setItem(PREFS_KEY, JSON.stringify({ fadeOut, customMinutes }));
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify({ fadeOut, customMinutes })); }
+  catch { /* Sleep controls remain available for this session. */ }
 }
 
 export const clampCustom = (minutes: number) =>
