@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AddonClient } from './client';
+import { AddonClient, retryAfterMs } from './client';
 
 const bridge = vi.hoisted(() => ({ call: vi.fn() }));
 vi.mock('@/extension/bridge', () => ({ getBridge: () => bridge }));
@@ -19,4 +19,12 @@ describe('AddonClient', () => {
     await client.fetchDocument('https://addon.example/test.json');
     expect(bridge.call.mock.calls[2]?.[1]).toMatchObject({ auth: false });
   });
+});
+
+it('parses Retry-After seconds and HTTP dates', () => {
+  const now = Date.parse('Mon, 01 Jan 2024 00:00:00 GMT');
+  expect(retryAfterMs('3', now)).toBe(3000);
+  expect(retryAfterMs('Mon, 01 Jan 2024 00:00:05 GMT', now)).toBe(5000);
+  expect(retryAfterMs('invalid', now)).toBeNull();
+  expect(retryAfterMs('Mon, 01 Jan 2024 00:00:00 GMT', now)).toBeNull();
 });

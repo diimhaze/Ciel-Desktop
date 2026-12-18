@@ -35,6 +35,13 @@ const STREAM_TTL_MS = 5 * 60_000;
 const MAX_RETRIES = 2;
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_CAP_MS = 8000;
+/** Retry-After accepts either a nonnegative number of seconds or an HTTP date. */
+export function retryAfterMs(header: string | undefined, now = Date.now()): number | null {
+  const value = header?.trim();
+  if (!value) return null;
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - now;
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
 /** The main process gives an addon 45 s; this waits a little longer for its answer. */
 const CALL_TIMEOUT_MS = 50_000;
 /** An ordinary word, so a working addon usually answers with rows (AddonClient.PROBE_QUERY). */
@@ -244,7 +251,7 @@ export class AddonClient {
       if (status >= 500) throw new AddonUnavailable(`HTTP ${status}`);
       if (status !== 429) throw new AddonRejected(`HTTP ${status}`);
       if (attempt >= MAX_RETRIES) throw new AddonUnavailable('This addon is rate limiting Ciel');
-      const stated = Number(response.headers['retry-after']) * 1000;
+      const stated = retryAfterMs(response.headers['retry-after']) ?? 0;
       const backoff = Math.min(BACKOFF_CAP_MS, Math.max(BACKOFF_BASE_MS, Number.isFinite(stated) && stated > 0 ? stated : BACKOFF_BASE_MS << attempt));
       this.quietUntil = Date.now() + backoff;
     }
