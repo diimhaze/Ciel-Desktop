@@ -2,6 +2,26 @@ import { expect, it } from 'vitest';
 import { applyAudioTags, readAudioTagPrefix } from './audioTags';
 import type { Track } from '@/data/music/types';
 
+function atom(name: string, ...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const size = 8 + parts.reduce((n, p) => n + p.length, 0);
+  const bytes = new Uint8Array(size);
+  new DataView(bytes.buffer).setUint32(0, size);
+  bytes.set([...name].map((c) => c.charCodeAt(0)), 4);
+  let offset = 8;
+  for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+  return bytes;
+}
+
+it('reads M4A metadata when the movie atom follows audio data', async () => {
+  const data = (text: string) => atom('data', new Uint8Array(8), new TextEncoder().encode(text));
+  const meta = atom('meta', new Uint8Array(4), atom('ilst',
+    atom('©nam', data('M4A title')), atom('©ART', data('Artist')), atom('©alb', data('Album'))));
+  const file = new Blob([atom('ftyp', new Uint8Array(8)), atom('mdat', new Uint8Array(1_100_000)), atom('moov', atom('udta', meta))]);
+  const track = { title: 'Filename', artists: [], album: null } as unknown as Track;
+  const result = applyAudioTags(track, await readAudioTagPrefix(file));
+  expect(result).toMatchObject({ title: 'M4A title', artists: [{ name: 'Artist' }], album: { name: 'Album' } });
+});
+
 it('reads title frames beyond a large embedded picture', async () => {
   const pictureSize = 1_100_000;
   const title = new TextEncoder().encode('After picture');

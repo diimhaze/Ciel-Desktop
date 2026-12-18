@@ -5,6 +5,25 @@ const DEFAULT_PREFIX_BYTES = 1024 * 1024;
 
 export async function readAudioTagPrefix(file: Blob): Promise<Uint8Array> {
   const header = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+  if (String.fromCharCode(...header.subarray(4, 8)) === 'ftyp') {
+    // Movie metadata can follow a large mdat atom. Skip media payloads by size.
+    let offset = 0;
+    for (let count = 0; count < 256 && offset + 8 <= file.size; count++) {
+      const head = new Uint8Array(await file.slice(offset, offset + 16).arrayBuffer());
+      if (head.length < 8) break;
+      const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+      const type = String.fromCharCode(...head.subarray(4, 8));
+      let size = view.getUint32(0);
+      if (size === 1 && head.length >= 16) size = Number(view.getBigUint64(8));
+      if (size === 0) size = file.size - offset;
+      if (!Number.isSafeInteger(size) || size < 8 || offset + size > file.size) break;
+      if (type === 'moov') {
+        if (size > MAX_TAG_BYTES) break;
+        return new Uint8Array(await file.slice(offset, offset + size).arrayBuffer());
+      }
+      offset += size;
+    }
+  }
   let length = DEFAULT_PREFIX_BYTES;
   if (header.length >= 10 && header[0] === 73 && header[1] === 68 && header[2] === 51 &&
       [6, 7, 8, 9].every((i) => (header[i]! & 128) === 0)) {
@@ -12,6 +31,32 @@ export async function readAudioTagPrefix(file: Blob): Promise<Uint8Array> {
     length = Math.min(MAX_TAG_BYTES, Math.max(length, declared + 20));
   }
   return new Uint8Array(await file.slice(0, length).arrayBuffer());
+}
+
+function mp4Tags(bytes: Uint8Array, tags: Record<string, string>) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const name = (at: number) => String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+  const keys: Record<string, string> = { '©nam': 'TITLE', '©ART': 'ARTIST', aART: 'ARTIST', '©alb': 'ALBUM' };
+  function walk(start: number, end: number, depth: number, item?: string) {
+    if (depth > 6) return;
+    for (let at = start; at + 8 <= end;) {
+      const size = view.getUint32(at);
+      if (size < 8 || at + size > end) break;
+      const type = name(at);
+      if (item && type === 'data' && size >= 16) {
+        const key = keys[item];
+        if (key && !tags[key]) tags[key] = new TextDecoder().decode(bytes.subarray(at + 16, at + size)).replace(/\0+$/, '').trim();
+      } else if (type === 'ilst') {
+        walk(at + 8, at + size, depth + 1, 'ilst');
+      } else if (item === 'ilst' && keys[type]) {
+        walk(at + 8, at + size, depth + 1, type);
+      } else if (['moov', 'udta', 'meta'].includes(type)) {
+        walk(at + 8 + (type === 'meta' ? 4 : 0), at + size, depth + 1);
+      }
+      at += size;
+    }
+  }
+  walk(0, bytes.length, 0);
 }
 
 /** Read common ID3v2 and FLAC text tags from a bounded file prefix. */
@@ -44,6 +89,8 @@ export function applyAudioTags(track: Track, bytes: Uint8Array): Track {
         }
         at += 10 + size;
       }
+    } else if (ascii(4, 8) === 'moov' || ascii(4, 8) === 'ftyp') {
+      mp4Tags(bytes, tags);
     } else if (ascii(0, 4) === 'fLaC') {
       let at = 4;
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
