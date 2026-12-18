@@ -147,7 +147,12 @@ export function ensureAddonsLoaded(): Promise<void> {
     try {
       const bridge = await waitForBridge();
       const answer = bridge ? await bridge.call('addon.loadSources', {}) : { sources: null };
-      const sources = (answer.sources ?? []).flatMap((raw) => {
+      const presets: AddonConfig[] = ['flachires','monochrome','hires','flaclo','trueloss','selfflac','loless'].map(name => ({
+        id:'ciel-'+name, label:'Ciel '+name, baseUrl:'https://'+name+'.ciel.party', enabled:false,
+        qualityOptions:[], pickedQuality:null, cielAuth:true,
+      }));
+      if (bridge && answer.sources === null) await bridge.call('addon.saveSources',{sources:presets});
+      const sources = (answer.sources ?? presets).flatMap((raw) => {
         const s = raw as Partial<AddonConfig>;
         return s && typeof s.id === 'string' && typeof s.baseUrl === 'string'
           ? [

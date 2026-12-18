@@ -7,6 +7,7 @@ import { toast } from '@/state/toast';
 import { PageHeader } from '@/components/PageHeader';
 import { Select } from '@/components/Select';
 import { config } from '@/config';
+import { getBridge } from '@/extension/bridge';
 import { useParty } from '@/party/listenTogether';
 import {
   addonName,
@@ -57,6 +58,7 @@ export default function AddonsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Addons" back fallback="/settings" />
       <div className={settingsUi.body}>
+        <PairDevice />
         <section className={settingsUi.group}>
           <Toggle
             label="Play From Addons"
@@ -257,5 +259,32 @@ function AddAddonDialog({ onClose }: { onClose: () => void }) {
         {add.error && <span className="type-callout text-red">{add.error.message}</span>}
       </div>
     </Dialog>
+  );
+}
+
+function PairDevice() {
+  const [code,setCode]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function pair() {
+    const bridge=getBridge();
+    if (!bridge) { toast('Ciel desktop is required'); return; }
+    setBusy(true);
+    try {
+      await bridge.call('addon.pair',{code},{timeoutMs:30000});
+      setCode('');
+      toast('Device paired');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Pairing failed');
+    } finally { setBusy(false); }
+  }
+  return (
+    <section className={settingsUi.group}>
+      <div className="flex items-center gap-3 p-4">
+        <input aria-label="Ciel pairing code" type="password" autoComplete="off"
+          placeholder="Ciel pairing code" value={code} onChange={e=>setCode(e.currentTarget.value)}
+          className="min-w-0 flex-1 rounded-lg bg-quaternary px-3 py-2" />
+        <button disabled={busy || !code.trim()} onClick={()=>void pair()}>Pair device</button>
+      </div>
+    </section>
   );
 }

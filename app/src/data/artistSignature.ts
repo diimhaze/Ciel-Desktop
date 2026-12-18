@@ -41,8 +41,8 @@ export const useArtistSignatureSettings = create<{
 }>()(
   persist(
     (set) => ({
-      enabled: false,
-      apiUrl: '',
+      enabled: true,
+      apiUrl: 'https://signature.ciel.party',
       setEnabled: (enabled) => set({ enabled }),
       setApiUrl: (raw) => set({ apiUrl: normalizeSignatureApiUrl(raw) }),
       hydrate: (patch) =>
@@ -163,20 +163,28 @@ export function parseArtistSignature(body: string): ArtistSignature | null {
   return best;
 }
 
+async function signatureGet(url: string): Promise<string | null> {
+  if (new URL(url).origin !== 'https://signature.ciel.party') return lyricsGet(url,{patient:true});
+  const bridge=getBridge();
+  if (!bridge) return null;
+  try {
+    const response=await bridge.call('addon.fetch',{url,auth:true},{timeoutMs:15000});
+    return response.status >= 200 && response.status < 300 ? response.body : null;
+  } catch { return null; }
+}
+
 /** `true` when `GET base/v1/health` responds 2xx. Never throws. */
 export async function checkSignatureHealth(rawUrl: string): Promise<boolean> {
   const base = normalizeSignatureApiUrl(rawUrl);
   if (!isValidSignatureApiUrl(base)) return false;
-  const body = await lyricsGet(`${base}/v1/health`, { patient: true });
+  const body = await signatureGet(`${base}/v1/health`);
   return body !== null;
 }
 
 export async function fetchArtistSignature(artistName: string, baseUrl: string): Promise<ArtistSignature | null> {
   const base = normalizeSignatureApiUrl(baseUrl);
   if (!isValidSignatureApiUrl(base) || !artistName.trim()) return null;
-  const body = await lyricsGet(`${base}/v1/signatures?artist=${encodeURIComponent(artistName.trim())}`, {
-    patient: true,
-  });
+  const body = await signatureGet(`${base}/v1/signatures?artist=${encodeURIComponent(artistName.trim())}`);
   if (body === null) throw new Error('Signature API request failed.');
   let response: { signatures?: unknown; matches?: unknown };
   try { response = JSON.parse(body); } catch { throw new Error('Signature API returned invalid JSON.'); }
