@@ -21,8 +21,11 @@ interface KaraokeState {
 const LEVEL_KEY = 'ciel:karaoke-level';
 
 function storedLevel(): number {
-  const level = Number(localStorage.getItem(LEVEL_KEY));
-  return localStorage.getItem(LEVEL_KEY) !== null && Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0.2;
+  try {
+    const saved = localStorage.getItem(LEVEL_KEY);
+    const level = Number(saved);
+    return saved !== null && Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0.2;
+  } catch { return 0.2; }
 }
 
 export const useKaraoke = create<KaraokeState>()(() => ({
@@ -38,7 +41,7 @@ export const setKaraokeOn = (on: boolean) => useKaraoke.setState({ on });
 export function setKaraokeLevel(level: number) {
   const clamped = Math.min(1, Math.max(0, level));
   useKaraoke.setState({ level: clamped });
-  localStorage.setItem(LEVEL_KEY, String(clamped));
+  try { localStorage.setItem(LEVEL_KEY, String(clamped)); } catch { /* Keep the level for this session. */ }
 }
 
 export const setKaraokeSingable = (videoId: string | null) => {
