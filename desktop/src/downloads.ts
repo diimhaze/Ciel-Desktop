@@ -542,19 +542,30 @@ export async function deleteDownload(path: unknown): Promise<boolean> {
   // Clean up an album-shared animated cover only once no remaining song shares that album.
   const deletedAlbum = deletedTags?.album?.trim();
   if (deletedAlbum) {
+    const artist = normMeta(deletedTags?.artist ?? '');
     const songs = await readdir(songsDir(), { withFileTypes: true }).catch(() => []);
     let albumStillUsed = false;
+    let otherAlbumExists = false;
     for (const entry of songs) {
       if (!entry.isFile() || !AUDIO_EXTENSIONS.has(extname(entry.name).toLowerCase())) continue;
       const tags = await readMediaTags(join(songsDir(), entry.name)).catch(() => null);
       if (tags?.album && normMeta(tags.album) === normMeta(deletedAlbum)) {
-        albumStillUsed = true;
-        break;
+        const otherArtist = normMeta(tags.artist ?? '');
+        if (!artist || !otherArtist || artist === otherArtist) {
+          albumStillUsed = true;
+          break;
+        }
+        otherAlbumExists = true;
       }
     }
     if (!albumStillUsed) {
       const thumbs = await indexThumbnails();
-      const shared = matchAlbumThumb(thumbs, deletedAlbum, deletedTags?.artist ?? '');
+      const fullStem = normMeta(cleanFileName(`${deletedTags?.artist ?? ''} - ${deletedAlbum}`));
+      const albumStem = normMeta(cleanFileName(deletedAlbum));
+      const shared = thumbs.find((thumb) =>
+        (artist && normMeta(thumb.tags.artist) === artist && normMeta(thumb.tags.album) === normMeta(deletedAlbum)) ||
+        (artist && normMeta(thumb.stem) === fullStem) ||
+        (!otherAlbumExists && normMeta(thumb.stem) === albumStem));
       if (shared) await unlink(shared.fullPath).catch(() => {});
     }
   }

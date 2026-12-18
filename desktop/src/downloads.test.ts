@@ -57,6 +57,29 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('cleans up only the deleted artist album artwork', async () => {
+    const flac = (artist: string) => {
+      const fields = ['TITLE=Song', 'ARTIST=' + artist, 'ALBUM=Shared'].map((s) => {
+        const value = Buffer.from(s);
+        const field = Buffer.alloc(4 + value.length);
+        field.writeUInt32LE(value.length);
+        value.copy(field, 4);
+        return field;
+      });
+      const header = Buffer.alloc(8);
+      header.writeUInt32LE(fields.length, 4);
+      const payload = Buffer.concat([header, ...fields]);
+      return Buffer.concat([Buffer.from('fLaC'), Buffer.from([0x84, 0, 0, payload.length]), payload]);
+    };
+    const a = await saveDownload('A song', 'flac', flac('Artist A'));
+    await saveDownload('B song', 'flac', flac('Artist B'));
+    const artA = await saveAnimatedArt('Artist A - Shared', 'mp4', new Uint8Array([1]));
+    const artB = await saveAnimatedArt('Artist B - Shared', 'mp4', new Uint8Array([2]));
+    await deleteDownload(a);
+    expect(() => readFileSync(artA!)).toThrow();
+    expect(readFileSync(artB!)[0]).toBe(2);
+  });
+
   it('limits simultaneous metadata reads for large libraries', async () => {
     const songs = join(ensureAppFolders(), 'songs');
     for (let i = 0; i < 32; i++) writeFileSync(join(songs, `Song ${i}.mp3`), new Uint8Array([1]));
