@@ -50,8 +50,8 @@ vi.mock('shaka-player/dist/shaka-player.compiled', () => {
       polyfill: { installAll: vi.fn() },
       Player: FakePlayer,
       net: {
-        NetworkingEngine: { registerScheme: vi.fn(), PluginPriority: { FALLBACK: 1 } },
-        HttpFetchPlugin: { parse: vi.fn() },
+        NetworkingEngine: { registerScheme: vi.fn(), PluginPriority: { FALLBACK: 1, PREFERRED: 2 }, RequestType: { SEGMENT: 1 } },
+        HttpFetchPlugin: { parse: vi.fn(), isSupported: () => true },
       },
       util: { Error: class extends Error {} },
     },

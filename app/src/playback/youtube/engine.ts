@@ -1,12 +1,13 @@
 import { collectGarbage } from '@/lib/gc';
 import { SabrStreamingAdapter } from 'googlevideo/sabr-streaming-adapter';
-import { buildSabrFormat } from 'googlevideo/utils';
+import { buildSabrFormat, isGoogleVideoURL } from 'googlevideo/utils';
 import shaka from 'shaka-player/dist/shaka-player.compiled';
 import { Constants, Utils, YT, type Innertube } from 'youtubei.js/web';
 import { timed, trackLog } from '../trackLog';
 import { resolveLocalDownload, type ResolvedLocalDownload } from '../downloadedStore';
 import { botguard } from './botguard';
 import { streamRetryParameters } from './streamRetries';
+import { bindDirectSegment, installHttpTransport } from './httpTransport';
 import { localFormatDetails } from './localFormat';
 import { config } from '@/config';
 import { desktop, type ExclusiveAudioState } from '@/desktop';
@@ -363,6 +364,7 @@ export class YouTubeEngine {
     shaka.polyfill.installAll();
     if (!shaka.Player.isBrowserSupported()) throw new Error('This browser can’t play YouTube streams (no Media Source Extensions)');
     const player = new shaka.Player();
+    installHttpTransport();
     player.configure({
       manifest: { disableVideo: true, disableText: true, disableThumbnails: true },
       abr: { enabled: false },
@@ -396,8 +398,12 @@ export class YouTubeEngine {
     });
     await player.attach(this.audio);
     // Addon media goes through the desktop app (addons/media.ts); YouTube's never does.
-    player.getNetworkingEngine()?.registerRequestFilter((_type, request) => {
+    player.getNetworkingEngine()?.registerRequestFilter((type, request) => {
       if (this.proxyMedia) request.uris = request.uris.map(proxied);
+      if (!this.adapter && type === shaka.net.NetworkingEngine.RequestType.SEGMENT &&
+          request.method === 'GET' && isGoogleVideoURL(request.uris[0]!)) {
+        bindDirectSegment(request);
+      }
     });
     player.addEventListener('error', (event) => this.onShakaError((event as unknown as { detail: shaka.util.Error }).detail));
     this.player = player;

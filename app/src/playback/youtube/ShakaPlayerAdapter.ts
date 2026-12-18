@@ -9,7 +9,7 @@
 // DRM content), and the non-null assertions strict TypeScript needs.
 
 import shaka from 'shaka-player/dist/shaka-player.compiled';
-import { createRequestRouter } from './requestRouter';
+import { installHttpTransport, transport } from './httpTransport';
 
 import { FormatKeyUtils, type CacheManager, type RequestMetadataManager, isGoogleVideoURL } from 'googlevideo/utils';
 
@@ -39,13 +39,6 @@ interface ShakaResponseArgs {
   arrayBuffer?: Uint8Array | ArrayBuffer;
 }
 
-type SchemeArgs = Parameters<shaka.extern.SchemePlugin>;
-type SchemeResult = ReturnType<shaka.extern.SchemePlugin>;
-const transport = createRequestRouter<shaka.extern.Request, SchemeArgs, SchemeResult>(
-  (...args) => shaka.net.HttpFetchPlugin.parse(...args),
-  (_uri, request) => request,
-);
-
 export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   protected player: shaka.Player | null = null;
   private requestMetadataManager?: RequestMetadataManager;
@@ -66,18 +59,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     this.requestMetadataManager = requestMetadataManager;
     this.cacheManager = cacheManager;
 
-    const networkingEngine = shaka.net.NetworkingEngine;
-    const schemes = [ 'http', 'https' ];
-
     if (!shaka.net.HttpFetchPlugin.isSupported())
       throw new Error('The Fetch API is not supported in this browser.');
 
-    schemes.forEach((scheme) => {
-      networkingEngine.registerScheme(
-        scheme, transport.route,
-        networkingEngine.PluginPriority.PREFERRED, true
-      );
-    });
+    installHttpTransport();
   }
 
   private parseRequest(
