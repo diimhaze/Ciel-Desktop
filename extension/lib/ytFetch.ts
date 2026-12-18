@@ -1,6 +1,7 @@
 import type { HttpResponse, YtFetchParams } from '@ciel/shared/bridge';
 import { installExtensionFetchRule } from './rules';
 import { activeIdentity, signedFetch, SignedOutError } from './ytAuth';
+import { networkDeadline } from './network';
 
 /** Where an anonymous `yt.fetch` may go: BotGuard, which a page can't call with YouTube's Origin. */
 const ALLOWED = [/^https:\/\/www\.youtube\.com\/api\/jnn\//];
@@ -46,7 +47,7 @@ function forbidden(url: string): Error {
 export async function ytFetch(request: YtFetchParams): Promise<HttpResponse> {
   if (request.auth) return signedYtFetch(request);
   if (COUNTRY_CHART.test(request.url) && (request.method ?? 'GET') === 'GET' && request.body === undefined) {
-    return serialise(await fetch(request.url, { credentials: 'omit', redirect: 'error' }));
+    return serialise(await fetch(request.url, { credentials: 'omit', redirect: 'error', signal: networkDeadline() }));
   }
   if (!ALLOWED.some((pattern) => pattern.test(request.url))) throw forbidden(request.url);
   ruleReady ??= installExtensionFetchRule().catch((error: unknown) => {
@@ -62,6 +63,7 @@ export async function ytFetch(request: YtFetchParams): Promise<HttpResponse> {
     headers: request.headers ?? {},
     body: body as BodyInit | undefined,
     credentials: 'omit',
+    signal: networkDeadline(),
   });
   return serialise(response);
 }
