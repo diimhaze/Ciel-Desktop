@@ -60,6 +60,14 @@ function readPreference(key: string, session = false): string | null {
   catch { return null; }
 }
 
+function writePreference(key: string, value: string | null, session = false): void {
+  try {
+    const storage = session ? sessionStorage : localStorage;
+    if (value === null) storage.removeItem(key);
+    else storage.setItem(key, value);
+  } catch { /* The current session still uses the live preference. */ }
+}
+
 function readInitialFsPanel(): FullScreenPanel {
   const saved = readPreference(FS_PANEL_KEY);
   return saved === 'lyrics' || saved === 'queue' ? saved : null;
@@ -104,14 +112,13 @@ export const useUi = create<UiState>()((set) => ({
   fullScreenPhase: 'closed',
   fullScreenTheme: readInitialFsTheme(),
   setFullScreenTheme: (fullScreenTheme) => {
-    localStorage.setItem(FS_THEME_KEY, fullScreenTheme);
     set({ fullScreenTheme });
+    writePreference(FS_THEME_KEY, fullScreenTheme);
   },
   fullScreenPanel: readInitialFsPanel(),
   setFullScreenPanel: (fullScreenPanel) => {
-    if (fullScreenPanel) localStorage.setItem(FS_PANEL_KEY, fullScreenPanel);
-    else localStorage.removeItem(FS_PANEL_KEY);
     set({ fullScreenPanel });
+    writePreference(FS_PANEL_KEY, fullScreenPanel);
   },
   setFullScreen: (open) =>
     set((s) => {
@@ -127,21 +134,21 @@ export const useUi = create<UiState>()((set) => ({
     set((s) => (s.fullScreenPhase === 'closing' ? { fullScreenPhase: 'closed', fullScreen: false } : s)),
   sidebarCollapsed: readPreference(SIDEBAR_KEY) === '1',
   setSidebarCollapsed: (sidebarCollapsed) => {
-    localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0');
     set({ sidebarCollapsed });
+    writePreference(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0');
   },
   drawerOpen: false,
   setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
   installBannerDismissed: readPreference(BANNER_KEY, true) === '1',
   dismissInstallBanner: () => {
-    sessionStorage.setItem(BANNER_KEY, '1');
     set({ installBannerDismissed: true });
+    writePreference(BANNER_KEY, '1', true);
   },
   theme: readInitialTheme(),
   setTheme: (theme) => {
-    localStorage.setItem(THEME_KEY, theme);
     applyTheme(theme, true);
     set({ theme });
+    writePreference(THEME_KEY, theme);
   },
   modalDepth: 0,
   pushModalDepth: () => set((s) => ({ modalDepth: s.modalDepth + 1 })),
