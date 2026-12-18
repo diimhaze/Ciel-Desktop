@@ -406,7 +406,7 @@ function maybeTopUpAutoplay(): void {
       const latest = useParty.getState();
       if (latest.playback.track?.videoId !== playing.videoId) return;
       const existing = [...usePlayer.getState().queue.map((e) => e.track), ...latest.queue.items.map(fromPartyTrack)];
-      const extra = extendStation(existing, candidates, needed, seedIsVideo);
+      const extra = extendStation(existing, candidates, needed, seedIsVideo, fromPartyTrack(playing));
       const waitingIds = new Set(partyUpcomingAfter(latest.queue, latest.playback, playing.videoId).map((t) => t.videoId));
       const fresh = extra.filter((t) => !waitingIds.has(t.videoId));
       if (!fresh.length) return;

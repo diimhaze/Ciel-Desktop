@@ -960,6 +960,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
         candidates,
         RADIO_LENGTH,
         seedIsVideo && !musicOnlyActive(),
+        track,
       );
       if (!extra.length) throw new Error('No additional radio tracks were available');
       set({ queue: [...now.queue, ...extra.map((t) => asEntry(t, 'context', source))] });
@@ -1706,6 +1707,7 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
         needed,
         // Music-only stations stay on catalogue cuts even when a video seeded them.
         seedIsVideo && !musicOnlyActive(),
+        seed,
       );
       if (!extra.length) {
         exhaustedSeeds.add(seed.videoId);

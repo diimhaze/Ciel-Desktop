@@ -74,11 +74,11 @@ export function extendStation(
   candidates: readonly Candidate[],
   limit: number,
   preferVideo = false,
+  seed: Track | undefined = existing.at(-1),
 ): Track[] {
   const taken = [...existing];
   const perArtist = new Map<string, number>();
-  const last = existing.at(-1);
-  const seedArtists = last ? artistSet(artistLine(last)) : new Set<string>();
+  const seedArtists = seed ? artistSet(artistLine(seed)) : new Set<string>();
   const out: Track[] = [];
 
   // A mix pairs most tracks with their music-video upload, titled too

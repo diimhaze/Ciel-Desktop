@@ -86,6 +86,12 @@ describe('extendStation (QueueBuilder)', () => {
     const candidates = Array.from({ length: 8 }, (_, i) => song(`v${i}`, `Song ${i}`, 'Diljit Dosanjh'));
     expect(extendStation([track('seed', 'Seed', 'Diljit Dosanjh')], candidates, 10)).toHaveLength(4);
   });
+  it('keeps the original seed artist cap across later batches', () => {
+    const seed = track('seed', 'Seed', 'Diljit Dosanjh');
+    const last = track('last', 'Last', 'Badshah');
+    const candidates = Array.from({ length: 6 }, (_, i) => song(`v${i}`, `Song ${i}`, 'Diljit Dosanjh'));
+    expect(extendStation([seed, last], candidates, 10, false, seed)).toHaveLength(4);
+  });
   it('counts a reordered credit as one artist for the cap', () => {
     const candidates = [song('v1', 'One', 'Pritam, Arijit Singh'), song('v2', 'Two', 'Arijit Singh, Pritam'), { track: { ...track('v3', 'Three'), artists: [{ name: 'Pritam & Arijit Singh', id: null }] }, isVideo: false }];
     expect(ids(extendStation([track('seed', 'Seed', 'Nucleya')], candidates, 10))).toEqual(['v1', 'v2']);
