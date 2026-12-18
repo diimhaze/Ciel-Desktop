@@ -368,7 +368,7 @@ export class Gateway {
         this.readyWaiters.push(() => (clearTimeout(timer), resolve()));
       });
     }
-    if (this.ready) this.deliver(presence);
+    if (this.ready && this.lastPresence === presence) this.deliver(presence);
   }
 
   /** An activity-less presence clears the card; it becomes what a reconnect replays. */

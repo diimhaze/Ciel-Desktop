@@ -1,10 +1,30 @@
-import { expect, it } from 'vitest';
-import { buildPresence } from './discord';
+import { expect, it, vi } from 'vitest';
+import { buildPresence, Gateway } from './discord';
 
 const track = { videoId: 'abcdefghijk', title: 'Song', artist: 'Artist', album: null, artworkUrl: null,
   positionMs: 0, durationMs: 1000, playbackRate: 1 };
 const options = { activityType: 'listening' as const, status: 'online' as const, useDetails: true,
   activityName: '', button1Text: '', button1Visible: true, button2Text: '', button2Visible: true };
+
+it('replays only the newest presence when a session becomes ready', async () => {
+  const send = vi.fn();
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    send = send;
+    close() {}
+  }
+  vi.stubGlobal('WebSocket', Socket);
+  const gateway = new Gateway('token', () => {});
+  try {
+    const old = gateway.sendActivity({ activities: ['old'], afk: true, since: 0, status: 'online' });
+    const latest = gateway.sendActivity({ activities: ['new'], afk: true, since: 0, status: 'online' });
+    (gateway as unknown as { sessionReady: () => void }).sessionReady();
+    await Promise.all([old, latest]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(send.mock.calls[0]![0] as string).d.activities).toEqual(['new']);
+  } finally { gateway.close(); vi.unstubAllGlobals(); }
+});
 
 it('links the Ciel button to its project when enabled', async () => {
   const presence = await buildPresence('', track, options);
