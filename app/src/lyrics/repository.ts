@@ -64,6 +64,13 @@ function remember(videoId: string, isrc: string | null | undefined) {
 }
 
 const cache = new Map<string, { at: number; result: LyricsResult | null }>();
+const CACHE_LIMIT = 100;
+
+function cacheResult(key: string, result: LyricsResult | null) {
+  cache.delete(key);
+  cache.set(key, { at: Date.now(), result });
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+}
 
 /** Drops every remembered answer: a newly allowed host may have what was missing. */
 export function forgetLyrics() {
@@ -142,11 +149,16 @@ export async function lookupLyrics(
   // preferSyllables picks a different winner from the same answers, so it is part of the key.
   const key = JSON.stringify([track.videoId, track.durationMs, track.title, track.artist, track.album, only, savedPath, sequence, preferSyllables]);
   const cached = cache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.result;
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return cached.result;
+  }
+  if (cached) cache.delete(key);
 
   const localLyrics = await lookupSavedLocalLyrics(track.videoId, savedPath);
   if (localLyrics) {
-    cache.set(key, { at: Date.now(), result: localLyrics });
+    cacheResult(key, localLyrics);
     return localLyrics;
   }
   // One device asks the lyrics servers, not two: a connected phone answers
@@ -155,7 +167,7 @@ export async function lookupLyrics(
     const shared = await peerLyrics(track).catch(() => undefined);
     if (shared !== undefined) {
       if (shared && shared.source !== 'local') onSource?.(shared.source, 'found');
-      cache.set(key, { at: Date.now(), result: shared });
+      cacheResult(key, shared);
       return shared;
     }
   }
@@ -251,6 +263,6 @@ export async function lookupLyrics(
     else plain ??= found;
   }
   winner ??= lineSynced ?? plain;
-  cache.set(key, { at: Date.now(), result: winner });
+  cacheResult(key, winner);
   return winner;
 }

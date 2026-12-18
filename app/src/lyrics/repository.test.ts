@@ -19,6 +19,17 @@ vi.mock('./providers', () => ({
 }));
 
 describe('lookupLyrics', () => {
+  it('evicts old lyrics results when the cache reaches its limit', async () => {
+    forgetLyrics();
+    const peer = vi.fn(async () => null);
+    setPeerLyrics(peer);
+    const track = { videoId: 'cache000000', title: 'Song', artist: 'Artist', durationMs: 1000, album: null };
+    try {
+      for (let i = 0; i <= 100; i++) await lookupLyrics({ ...track, videoId: String(i).padStart(11, '0') });
+      await lookupLyrics({ ...track, videoId: '00000000000' });
+      expect(peer).toHaveBeenCalledTimes(102);
+    } finally { setPeerLyrics(null); forgetLyrics(); }
+  });
   it('separates recordings with different albums', async () => {
     forgetLyrics();
     setPeerLyrics(async (track) => sharedResult('lrclib', 'Phone', [line(1000, track.album ?? 'Unknown')]));
