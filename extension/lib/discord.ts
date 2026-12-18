@@ -1,5 +1,6 @@
 import { discordButtonLabel, type DiscordNowPlaying, type DiscordPresenceOptions, type DiscordState } from '@ciel/shared/bridge';
 import { installDiscordFetchRule } from './rules';
+import { networkDeadline } from './network';
 
 declare const __DISCORD_PRESENCE__: boolean;
 
@@ -89,6 +90,7 @@ async function api<T>(token: string, path: string, init: RequestInit = {}): Prom
   await installDiscordFetchRule();
   const response = await fetch(`${API}${path}`, {
     ...init,
+    signal: networkDeadline(init.signal ?? undefined),
     headers: {
       Authorization: token,
       'X-Super-Properties': superPropertiesBase64(),

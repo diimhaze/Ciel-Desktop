@@ -1,10 +1,21 @@
 import { expect, it, vi } from 'vitest';
+vi.mock('./rules', () => ({ installDiscordFetchRule: async () => {} }));
 import { buildPresence, Gateway, refreshDiscordState } from './discord';
 
 const track = { videoId: 'abcdefghijk', title: 'Song', artist: 'Artist', album: null, artworkUrl: null,
   positionMs: 0, durationMs: 1000, playbackRate: 1 };
 const options = { activityType: 'listening' as const, status: 'online' as const, useDetails: true,
   activityName: '', button1Text: '', button1Visible: true, button2Text: '', button2Visible: true };
+
+it('bounds Discord artwork requests and falls back to the original URL', async () => {
+  const fetcher = vi.fn(async (_url: string, _init?: RequestInit): Promise<Response> => { throw new Error('offline'); });
+  vi.stubGlobal('fetch', fetcher);
+  try {
+    const presence = await buildPresence('token', { ...track, artworkUrl: 'https://example.test/art.jpg' }, options);
+    expect(fetcher.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(presence.activities[0]).toMatchObject({ assets: { large_image: 'https://example.test/art.jpg' } });
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it('handles a failed Discord state refresh', async () => {
   const publish = vi.fn();
