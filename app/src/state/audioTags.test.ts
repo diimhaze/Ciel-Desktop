@@ -12,6 +12,19 @@ function atom(name: string, ...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+it('keeps embedded ID3 cover art with the imported track', () => {
+  const picture = new Uint8Array([0, ...new TextEncoder().encode('image/jpeg'), 0, 3, 0, 255, 216, 255, 217]);
+  const frame = new Uint8Array(10 + picture.length);
+  frame.set(new TextEncoder().encode('APIC'));
+  new DataView(frame.buffer).setUint32(4, picture.length);
+  frame.set(picture, 10);
+  const bytes = new Uint8Array(10 + frame.length);
+  bytes.set([73, 68, 51, 3, 0, 0, 0, 0, (frame.length >> 7) & 127, frame.length & 127]);
+  bytes.set(frame, 10);
+  const track = { title: 'Song', artists: [], album: null, thumbnail: null } as unknown as Track;
+  expect(applyAudioTags(track, bytes).thumbnail).toBe('data:image/jpeg;base64,/9j/2Q==');
+});
+
 it('reads M4A metadata when the movie atom follows audio data', async () => {
   const data = (text: string) => atom('data', new Uint8Array(8), new TextEncoder().encode(text));
   const meta = atom('meta', new Uint8Array(4), atom('ilst',

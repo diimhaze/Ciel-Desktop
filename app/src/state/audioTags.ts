@@ -2,6 +2,46 @@ import type { Track } from '@/data/music/types';
 
 const MAX_TAG_BYTES = 16 * 1024 * 1024;
 const DEFAULT_PREFIX_BYTES = 1024 * 1024;
+const MAX_COVER_BYTES = 512 * 1024;
+
+function coverData(bytes: Uint8Array, mime: string): string | null {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime) || !bytes.length || bytes.length > MAX_COVER_BYTES) return null;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x4000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x4000));
+  return `data:${mime};base64,${btoa(binary)}`;
+}
+
+function id3Cover(data: Uint8Array): string | null {
+  const encoding = data[0];
+  const mimeEnd = data.indexOf(0, 1);
+  if (mimeEnd < 0 || mimeEnd + 2 >= data.length) return null;
+  const mime = String.fromCharCode(...data.subarray(1, mimeEnd)).toLowerCase();
+  let at = mimeEnd + 2;
+  if (encoding === 1 || encoding === 2) {
+    while (at + 1 < data.length && (data[at] !== 0 || data[at + 1] !== 0)) at += 2;
+    at += 2;
+  } else {
+    const end = data.indexOf(0, at);
+    if (end < 0) return null;
+    at = end + 1;
+  }
+  return coverData(data.subarray(at), mime === 'image/jpg' ? 'image/jpeg' : mime);
+}
+
+function flacCover(data: Uint8Array): string | null {
+  if (data.length < 32) return null;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const mimeLength = view.getUint32(4);
+  if (8 + mimeLength + 4 > data.length) return null;
+  const mime = new TextDecoder().decode(data.subarray(8, 8 + mimeLength)).toLowerCase();
+  let at = 8 + mimeLength;
+  const description = view.getUint32(at);
+  at += 4 + description + 16;
+  if (at + 4 > data.length) return null;
+  const size = view.getUint32(at);
+  if (at + 4 + size > data.length) return null;
+  return coverData(data.subarray(at + 4, at + 4 + size), mime);
+}
 
 export async function readAudioTagPrefix(file: Blob): Promise<Uint8Array> {
   const header = new Uint8Array(await file.slice(0, 10).arrayBuffer());
@@ -46,9 +86,14 @@ function mp4Tags(bytes: Uint8Array, tags: Record<string, string>) {
       if (item && type === 'data' && size >= 16) {
         const key = keys[item];
         if (key && !tags[key]) tags[key] = new TextDecoder().decode(bytes.subarray(at + 16, at + size)).replace(/\0+$/, '').trim();
+        if (item === 'covr' && !tags.COVER) {
+          const kind = view.getUint32(at + 8) & 0xffffff;
+          const cover = coverData(bytes.subarray(at + 16, at + size), kind === 13 ? 'image/jpeg' : kind === 14 ? 'image/png' : '');
+          if (cover) tags.COVER = cover;
+        }
       } else if (type === 'ilst') {
         walk(at + 8, at + size, depth + 1, 'ilst');
-      } else if (item === 'ilst' && keys[type]) {
+      } else if (item === 'ilst' && (keys[type] || type === 'covr')) {
         walk(at + 8, at + size, depth + 1, type);
       } else if (['moov', 'udta', 'meta'].includes(type)) {
         walk(at + 8 + (type === 'meta' ? 4 : 0), at + size, depth + 1);
@@ -87,6 +132,10 @@ export function applyAudioTags(track: Track, bytes: Uint8Array): Track {
           const decoder = new TextDecoder(encoding === 1 && bytes[at + 11] === 0xfe ? 'utf-16be' : label);
           tags[key] = decoder.decode(data).replace(/^\uFEFF/, '').split('\0')[0]?.trim() ?? '';
         }
+        if (key === 'APIC' && !tags.COVER) {
+          const cover = id3Cover(bytes.subarray(at + 10, at + 10 + size));
+          if (cover) tags.COVER = cover;
+        }
         at += 10 + size;
       }
     } else if (ascii(4, 8) === 'moov' || ascii(4, 8) === 'ftyp') {
@@ -114,6 +163,10 @@ export function applyAudioTags(track: Track, bytes: Uint8Array): Track {
             if (eq > 0 && ['TITLE', 'ARTIST', 'ALBUM'].includes(key)) tags[key] = text.slice(eq + 1).trim();
           }
         }
+        if (type === 6 && !tags.COVER) {
+          const cover = flacCover(bytes.subarray(at + 4, end));
+          if (cover) tags.COVER = cover;
+        }
         if (last) break;
         at = end;
       }
@@ -124,5 +177,7 @@ export function applyAudioTags(track: Track, bytes: Uint8Array): Track {
   const album = tags.TALB || tags.ALBUM;
   return { ...track, title: title || track.title,
     artists: artist ? [{ id: null, name: artist }] : track.artists,
-    album: album ? { id: null, name: album } : track.album };
+    album: album ? { id: null, name: album } : track.album,
+    // Small embedded covers are self-contained and require no object URL lifecycle.
+    thumbnail: tags.COVER || track.thumbnail };
 }
