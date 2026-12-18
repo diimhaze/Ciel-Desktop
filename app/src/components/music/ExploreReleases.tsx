@@ -6,6 +6,7 @@ import { hrefFor } from './links';
 import { playTrack } from './play';
 import { ShelfArrows, ShelfView, useShelfScroll } from './ShelfView';
 import { editorialParts } from './exploreLayout';
+import { carouselTarget, focusCarouselCard } from './carouselNavigation';
 
 function ReleaseCard({ item }: { item: MusicItem }) {
   const { kind, artist } = editorialParts(item.subtitle);
@@ -23,11 +24,26 @@ function ReleaseCard({ item }: { item: MusicItem }) {
   );
 }
 
-function ReleaseHeroes({ items }: { items: MusicItem[] }) {
+function ReleaseHeroes({ items, title }: { items: MusicItem[]; title: string }) {
   const { ref, edges, onScroll, page, dragProps } = useShelfScroll<HTMLUListElement>();
   return (
-    <div className="group/shelf relative mb-2">
-      <ul ref={ref} {...dragProps} onScroll={onScroll} aria-label="New releases"
+    <section aria-label={title} aria-roledescription="carousel">
+      <div className="group/shelf relative mb-2">
+      <ul ref={ref} {...dragProps} onScroll={onScroll} aria-label={title}
+        onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          const card = (event.target as HTMLElement).closest('li');
+          if (!card || card.parentElement !== event.currentTarget) return;
+          const index = Array.from(event.currentTarget.children).indexOf(card);
+          const target = carouselTarget(event.key, index, items.length);
+          if (target === null) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const step = target < index || event.key === 'End' ? -1 : 1;
+          for (let next = target; next >= 0 && next < items.length; next += step) {
+            if (focusCarouselCard(event.currentTarget, next)) break;
+          }
+        }}
         className={`flex snap-x snap-mandatory overflow-x-auto px-(--body-gutter) scroll-px-(--body-gutter) [scrollbar-width:none] ${shelfCardSpacing}`}>
         {items.map((item, index) => (
           <li key={`${item.id}-${index}`} className="w-[min(88%,360px)] flex-none snap-start">
@@ -36,7 +52,8 @@ function ReleaseHeroes({ items }: { items: MusicItem[] }) {
         ))}
       </ul>
       <ShelfArrows edges={edges} page={page} />
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -47,7 +64,7 @@ export function ExploreReleases({ shelves }: { shelves: Shelf[] }) {
   if (!first) return null;
   return (
     <>
-      <ReleaseHeroes items={first.items.slice(0, 6)} />
+      <ReleaseHeroes title={first.title || 'New releases'} items={first.items.slice(0, 6)} />
       {first.items.length > 6 && <ShelfView shelf={{ ...first, items: first.items.slice(6) }} />}
       {shown.slice(1).map((shelf, index) => <ShelfView key={`${shelf.title}-${index}`} shelf={shelf} />)}
     </>

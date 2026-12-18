@@ -1,5 +1,18 @@
 # Ciel interface design
 
+## Design references
+
+The [AwesomeUI collection](https://github.com/ArcaDone/AwesomeUI) provides
+additional interaction references. Its FeatureCarousel and DoubleCarousel
+demonstrate card navigation, snapping and synchronized gestures. Ciel adapts
+these patterns to its React shelves, keeping artwork and labels readable and
+supporting keyboard and reduced-motion preferences. The reference is pinned
+to revision `5bef7e731bf817d962384f92a6b48094b5b762b4`.
+
+AwesomeUI is licensed under Apache 2.0. These interactions are implemented in
+Ciel’s own components. Preserve the upstream license and applicable notices if
+upstream code is incorporated later.
+
 ## Layout and hierarchy
 
 Use the shared page gutter and page header for primary screens. Keep related

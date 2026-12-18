@@ -120,7 +120,8 @@ export function useShelfScroll<T extends HTMLElement>() {
     const el = ref.current;
     if (!el) return;
     const gutter = Number.parseFloat(getComputedStyle(el).paddingInlineStart) || 0;
-    el.scrollBy({ left: direction * (el.clientWidth - gutter * 2), behavior: 'smooth' });
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollBy({ left: direction * (el.clientWidth - gutter * 2), behavior: reduced ? 'auto' : 'smooth' });
   }, []);
 
   return { ref, edges, onScroll, page, dragProps };
