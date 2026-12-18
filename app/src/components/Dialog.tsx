@@ -65,7 +65,7 @@ export function Dialog({ title, description, children, actions, onClose, onSubmi
     };
   }, []);
 
-  const card = 'ciel-dialog flex w-[min(420px,calc(100vw-32px))] animate-zoom flex-col gap-4 rounded-[20px] bg-page p-6 shadow-glass';
+  const card = 'ciel-dialog flex max-h-[calc(100dvh-32px)] w-[min(420px,calc(100vw-32px))] animate-zoom flex-col gap-4 overflow-y-auto overscroll-contain rounded-[20px] bg-page p-6 shadow-glass [&>*]:shrink-0';
   const body = (
     <>
       <h2 id={`${id}-title`} className="type-title-2-emphasized">
