@@ -14,6 +14,20 @@ import { ConnectManager } from './manager';
 
 beforeEach(() => { vi.clearAllMocks(); });
 
+it('clears remote add-ons when a device disconnects', () => {
+  const manager = new ConnectManager(vi.fn());
+  const internals = manager as unknown as {
+    attach: (id: string, link: unknown, found: unknown) => void;
+    onMessage: (id: string, message: unknown) => void;
+  };
+  let disconnect!: () => void;
+  const link = { send: vi.fn(), onClosed: (fn: () => void) => { disconnect = fn; } };
+  internals.attach('phone', link, { id: 'phone' });
+  internals.onMessage('phone', { t: 'addons', addons: [{ id: 'remote' }] });
+  disconnect();
+  expect(manager.snapshot().devices[0]?.addons).toBeNull();
+});
+
 it('keeps Connect settings unchanged when persistence fails', () => {
   const manager = new ConnectManager(vi.fn());
   const internals = manager as unknown as { file: () => string };

@@ -354,6 +354,7 @@ export class ConnectManager {
       entry.link = null;
       entry.state = null;
       entry.queue = null;
+      entry.addons = null;
       this.changed();
       // Straight back, in case it was a blip; the timer covers the rest.
       setTimeout(() => this.scanSoon(), 2000);
