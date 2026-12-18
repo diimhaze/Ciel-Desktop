@@ -228,7 +228,12 @@ export function Menu({
     const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter(isVisibleFocusable);
     (items.find((item) => item.getAttribute('aria-checked') === 'true') ?? items[0])?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Tab' && !closingRef.current) {
+        closingRef.current = true;
+        anchor.style.opacity = '';
+        onClose();
+        anchor.focus();
+      } else if (event.key === 'Escape') {
         event.stopPropagation();
         requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -256,7 +261,7 @@ export function Menu({
       document.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-  }, [requestClose]);
+  }, [requestClose, anchor, onClose]);
 
   return createPortal(
     <>
