@@ -3,7 +3,21 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const io = vi.hoisted(() => ({ delayWrites: false }));
+const io = vi.hoisted(() => ({ delayWrites: false, measureTags: false, active: 0, peak: 0 }));
+vi.mock('./mediaTags', async (original) => {
+  const tags = await original<typeof import('./mediaTags')>();
+  return {
+    ...tags,
+    readMediaTags: async (path: string) => {
+      if (!io.measureTags) return tags.readMediaTags(path);
+      io.peak = Math.max(io.peak, ++io.active);
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return await tags.readMediaTags(path);
+      } finally { io.active--; }
+    },
+  };
+});
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>();
   return {
@@ -43,6 +57,17 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('limits simultaneous metadata reads for large libraries', async () => {
+    const songs = join(ensureAppFolders(), 'songs');
+    for (let i = 0; i < 32; i++) writeFileSync(join(songs, `Song ${i}.mp3`), new Uint8Array([1]));
+    io.measureTags = true;
+    io.peak = 0;
+    try {
+      expect(await listDownloads()).toHaveLength(32);
+      expect(io.peak).toBeLessThanOrEqual(8);
+    } finally { io.measureTags = false; }
+  });
+
   it('keeps sidecars while another file still shares the stem', async () => {
     const first = await saveDownload('Shared', 'mp3', new Uint8Array([1]));
     const other = join(musicRoot, 'Ciel', 'songs', 'Shared.flac');

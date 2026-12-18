@@ -324,11 +324,22 @@ interface IndexedThumb {
   tags: MediaFileTags;
 }
 
+async function mapMetadata<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(8, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await read(items[index]!);
+    }
+  }));
+  return results;
+}
+
 async function indexThumbnails(): Promise<IndexedThumb[]> {
   const dir = thumbnailsDir();
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-  const items = await Promise.all(
-    entries.map(async (entry): Promise<IndexedThumb | null> => {
+  const items = await mapMetadata(entries, async (entry): Promise<IndexedThumb | null> => {
       if (!entry.isFile()) return null;
       const extDot = extname(entry.name).toLowerCase();
       if (!ANIMATED_ART_EXTENSIONS.has(extDot)) return null;
@@ -341,8 +352,7 @@ async function indexThumbnails(): Promise<IndexedThumb[]> {
         ext: extDot.slice(1),
         tags,
       };
-    }),
-  );
+    });
   return items.filter((item): item is IndexedThumb => item !== null);
 }
 
@@ -453,8 +463,7 @@ export async function listDownloads(): Promise<ListedDownloadFile[]> {
   const lyrics = lyricsDir();
   const [entries, thumbs] = await Promise.all([readdir(songs, { withFileTypes: true }).catch(() => []), indexThumbnails()]);
   const thumbByStem = new Map(thumbs.map((t) => [normMeta(t.stem), t]));
-  const results = await Promise.all(
-    entries.map(async (entry): Promise<ListedDownloadFile | null> => {
+  const results = await mapMetadata(entries, async (entry): Promise<ListedDownloadFile | null> => {
       if (!entry.isFile()) return null;
       const extDot = extname(entry.name).toLowerCase();
       if (!AUDIO_EXTENSIONS.has(extDot)) return null;
@@ -486,8 +495,7 @@ export async function listDownloads(): Promise<ListedDownloadFile[]> {
         hasCover: tags.hasCover,
         coverUrl: tags.hasCover ? `ciel-cover://track/${encodeURIComponent(entry.name)}` : null,
       };
-    }),
-  );
+    });
   return results.filter((item): item is ListedDownloadFile => item !== null).sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
