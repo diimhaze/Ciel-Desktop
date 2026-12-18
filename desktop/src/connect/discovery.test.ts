@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DiscoveryRecords, encodeQuery, parseResponse } from './discovery';
+import { DiscoveryRecords, encodeQuery, parseResponse, sendPendingQueries } from './discovery';
 
 /** Builds the answer an Android phone's mDNS responder gives to our one-shot query. */
 function name(n: string): Buffer {
@@ -52,6 +52,19 @@ describe('mDNS', () => {
 });
 
 describe('split mDNS responses', () => {
+  it('retries missing follow-up records until they arrive', () => {
+    const cache = new DiscoveryRecords();
+    const header = Buffer.alloc(12);
+    header.writeUInt16BE(0x8400, 2);
+    header.writeUInt16BE(1, 6);
+    const instance = 'Pixel._ciel._tcp.local';
+    cache.ingest(Buffer.concat([header, record('_ciel._tcp.local', 12, name(instance))]), '192.168.1.8');
+    const sent: string[] = [];
+    const send = (query: { name: string; type: number }) => { sent.push(query.name + ':' + query.type); };
+    sendPendingQueries(cache, send);
+    sendPendingQueries(cache, send);
+    expect(sent.filter((q) => q === instance + ':33')).toHaveLength(2);
+  });
   it('assembles records arriving in separate packets, in any order', () => {
     const cache = new DiscoveryRecords();
     const instance = 'Pixel._ciel._tcp.local';

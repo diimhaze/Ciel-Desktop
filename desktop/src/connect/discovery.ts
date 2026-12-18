@@ -44,11 +44,12 @@ export async function browse(waitMs = 1500): Promise<Found[]> {
       new Promise<void>((resolve) => {
         const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
         const records = new DiscoveryRecords();
-        const asked = new Set<string>();
+        let retry: ReturnType<typeof setInterval> | undefined;
         let finished = false;
         const done = () => {
           if (finished) return;
           finished = true;
+          clearInterval(retry);
           for (const entry of records.devices()) {
             const key = entry.id ?? (entry.host + ':' + entry.port);
             found.set(key, entry);
@@ -63,18 +64,17 @@ export async function browse(waitMs = 1500): Promise<Found[]> {
         socket.on('error', done);
         socket.on('message', (packet, rinfo) => {
           records.ingest(packet, rinfo.address);
-          for (const query of records.queries()) {
-            const key = query.name.toLowerCase() + ':' + query.type;
-            if (asked.has(key)) continue;
-            asked.add(key);
-            try { socket.send(encodeQuery(query.name, query.type), MDNS_PORT, MDNS_GROUP); } catch { /* socket closed */ }
-          }
         });
         socket.bind(0, address, () => {
           try {
             socket.setMulticastInterface(address);
             socket.setMulticastTTL(255);
             socket.send(query, MDNS_PORT, MDNS_GROUP);
+            retry = setInterval(() => {
+              sendPendingQueries(records, (pending) => {
+                try { socket.send(encodeQuery(pending.name, pending.type), MDNS_PORT, MDNS_GROUP); } catch { /* socket closed */ }
+              });
+            }, 300);
             // Twice: the first packet on a link that just came up is often lost.
             setTimeout(() => {
               if (!finished) socket.send(query, MDNS_PORT, MDNS_GROUP);
@@ -269,6 +269,11 @@ export class DiscoveryRecords {
     }
     return queries;
   }
+}
+
+/** Re-ask only for records that have not arrived during this scan. */
+export function sendPendingQueries(records: DiscoveryRecords, send: (query: { name: string; type: number }) => void): void {
+  for (const query of records.queries()) send(query);
 }
 
 export function parseResponse(packet: Buffer, from: string): Found[] {
