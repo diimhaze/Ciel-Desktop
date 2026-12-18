@@ -14,6 +14,20 @@ import { ConnectManager } from './manager';
 
 beforeEach(() => { vi.clearAllMocks(); });
 
+it('keeps Connect settings unchanged when persistence fails', () => {
+  const manager = new ConnectManager(vi.fn());
+  const internals = manager as unknown as { file: () => string };
+  const dir = mkdtempSync(join(tmpdir(), 'ciel-connect-'));
+  internals.file = () => join(dir, 'missing', '..', 'invalid', 'file');
+  // A file cannot also be a parent directory.
+  writeFileSync(join(dir, 'invalid'), 'blocked');
+  try {
+    manager.set({ enabled: false });
+    expect(manager.enabled).toBe(true);
+    expect(manager.snapshot().storageError).toBeTruthy();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 it('recovers from invalid stored Connect shapes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ciel-connect-'));
   const file = join(dir, 'connect.json');

@@ -245,6 +245,7 @@ export interface ConnectPairing {
 
 export interface ConnectSnapshot {
   enabled: boolean;
+  storageError?: string;
   /** This desktop's own name, as phones list it. */
   name: string;
   form: DeviceForm;

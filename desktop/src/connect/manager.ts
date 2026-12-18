@@ -85,6 +85,8 @@ export class ConnectManager {
   private readonly dialling = new Set<string>();
   private generation = 0;
   private forgetVersion = 0;
+  private storageError: string | undefined;
+  private savedPhones: PairedPhone[] = [];
 
   constructor(private readonly emit: Emit) {}
 
@@ -146,18 +148,20 @@ export class ConnectManager {
         addons: entry?.addons ?? null,
       };
     });
-    return { enabled: this.enabled, name: this.own().name, form: this.own().form as DeviceForm, devices, pairing: this.pairing };
+    return { enabled: this.enabled, name: this.own().name, form: this.own().form as DeviceForm, devices, pairing: this.pairing, ...(this.storageError ? { storageError: this.storageError } : {}) };
   }
 
   set(change: { enabled?: boolean; name?: string | null; form?: DeviceForm }) {
+    const wasEnabled = this.enabled;
+    const update: Partial<Stored> = {};
+    if (change.name !== undefined) update.name = change.name?.trim().slice(0, 60) || undefined;
+    if (change.form) update.form = change.form;
+    if (change.enabled !== undefined) update.enabled = change.enabled;
+    if (!this.save(update)) { this.changed(); return; }
     if (change.name !== undefined) {
-      const name = change.name?.trim().slice(0, 60) || undefined;
-      this.save({ name });
       for (const entry of this.live.values()) entry.link?.send({ t: 'device', name: this.own().name });
     }
-    if (change.form) this.save({ form: change.form });
-    if (change.enabled !== undefined && change.enabled !== this.enabled) {
-      this.save({ enabled: change.enabled });
+    if (change.enabled !== undefined && change.enabled !== wasEnabled) {
       if (change.enabled) this.run();
       else this.halt();
     }
@@ -171,7 +175,7 @@ export class ConnectManager {
   forget(id: string) {
     this.forgetVersion++;
     this.phones = this.phones.filter((p) => p.id !== id);
-    this.savePhones();
+    if (!this.savePhones()) { this.changed(); return; }
     this.live.get(id)?.link?.close('forgotten');
     this.live.delete(id);
     this.changed();
@@ -223,7 +227,7 @@ export class ConnectManager {
               port: found.port,
             },
           ];
-          this.savePhones();
+          if (!this.savePhones()) throw new Error('Could not save the paired device');
         },
         (message) => this.onMessage(greeting.hello.id, message),
       );
@@ -433,7 +437,10 @@ export class ConnectManager {
     } catch {
       this.stored = {};
     }
-    if (!this.stored.deviceId) this.save({ deviceId: randomId() });
+    if (!this.stored.deviceId) {
+      const deviceId = randomId();
+      if (!this.save({ deviceId })) this.stored.deviceId = deviceId;
+    }
     const raw = unseal(this.stored.phones);
     try {
       const phones: unknown = raw ? JSON.parse(raw) : [];
@@ -441,19 +448,39 @@ export class ConnectManager {
     } catch {
       this.phones = [];
     }
+    this.savedPhones = this.phones.map((p) => ({ ...p }));
   }
 
-  private save(change: Partial<Stored>) {
-    this.stored = { ...this.stored, ...change };
-    for (const key of Object.keys(change) as (keyof Stored)[]) if (change[key] === undefined) delete this.stored[key];
-    const file = this.file();
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, JSON.stringify(this.stored), { mode: 0o600 });
-    renameSync(`${file}.tmp`, file);
+  private save(change: Partial<Stored>): boolean {
+    const next = { ...this.stored, ...change };
+    for (const key of Object.keys(change) as (keyof Stored)[]) if (change[key] === undefined) delete next[key];
+    try {
+      const file = this.file();
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(`${file}.tmp`, JSON.stringify(next), { mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
+      this.stored = next;
+      this.storageError = undefined;
+      return true;
+    } catch (error) {
+      console.warn('Could not save Connect settings', error);
+      this.storageError = 'Could not save Connect settings. Check available disk space and try again.';
+      return false;
+    }
   }
 
-  private savePhones() {
-    this.save({ phones: seal(JSON.stringify(this.phones)) });
+  private savePhones(): boolean {
+    try {
+      if (this.save({ phones: seal(JSON.stringify(this.phones)) })) {
+        this.savedPhones = this.phones.map((p) => ({ ...p }));
+        return true;
+      }
+    } catch (error) {
+      console.warn('Could not protect Connect settings', error);
+      this.storageError = 'Could not save Connect settings. Try again.';
+    }
+    this.phones = this.savedPhones.map((p) => ({ ...p }));
+    return false;
   }
 
   // ---- Telling the page -----------------------------------------------------------------------

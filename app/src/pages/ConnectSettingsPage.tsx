@@ -28,6 +28,7 @@ export default function ConnectSettingsPage() {
     <div className={settingsUi.centered}>
       <PageHeader title="Connect to Phone" back fallback="/settings" />
       <div className={settingsUi.body}>
+        {snapshot?.storageError && <p role="alert" className="text-sm text-red-500">{snapshot.storageError}</p>}
         <section className={settingsUi.group}>
           <Toggle
             label="Find Phones on This Network"
