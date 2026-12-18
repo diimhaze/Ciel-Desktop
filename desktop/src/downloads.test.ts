@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const io = vi.hoisted(() => ({ delayWrites: false, measureTags: false, active: 0, peak: 0 }));
+const io = vi.hoisted(() => ({ delayWrites: false, measureTags: false, active: 0, peak: 0, unreadable: '' }));
 vi.mock('./mediaTags', async (original) => {
   const tags = await original<typeof import('./mediaTags')>();
   return {
     ...tags,
     readMediaTags: async (path: string) => {
+      if (io.unreadable && basename(path) === io.unreadable) throw new Error('File unavailable');
       if (!io.measureTags) return tags.readMediaTags(path);
       io.peak = Math.max(io.peak, ++io.active);
       try {
@@ -47,6 +48,7 @@ import { APP_SUBFOLDERS, ensureAppFolders } from './appPaths';
 import { cleanFileName, deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 
 beforeEach(() => {
+  io.unreadable = '';
   musicRoot = mkdtempSync(join(tmpdir(), 'ciel-dl-test-'));
   mockShowItemInFolder.mockClear();
   mockOpenPath.mockClear();
@@ -57,6 +59,13 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('continues listing when a song becomes unreadable', async () => {
+    const root = ensureAppFolders();
+    writeFileSync(join(root, 'songs', 'bad.mp3'), Buffer.from('audio'));
+    writeFileSync(join(root, 'songs', 'good.mp3'), Buffer.from('audio'));
+    io.unreadable = 'bad.mp3';
+    expect((await listDownloads()).map((item) => item.fileName)).toEqual(['good.mp3']);
+  });
   it('cleans up only the deleted artist album artwork', async () => {
     const flac = (artist: string) => {
       const fields = ['TITLE=Song', 'ARTIST=' + artist, 'ALBUM=Shared'].map((s) => {

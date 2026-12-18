@@ -468,8 +468,8 @@ export async function listDownloads(): Promise<ListedDownloadFile[]> {
       const extDot = extname(entry.name).toLowerCase();
       if (!AUDIO_EXTENSIONS.has(extDot)) return null;
       const fullPath = join(songs, entry.name);
-      const [info, tags] = await Promise.all([stat(fullPath).catch(() => null), readMediaTags(fullPath)]);
-      if (!info) return null;
+      const [info, tags] = await Promise.all([stat(fullPath).catch(() => null), readMediaTags(fullPath).catch(() => null)]);
+      if (!info || !tags) return null;
       const stem = basename(entry.name, extDot);
       const lyricsExt = existsSync(join(lyrics, `${stem}.ttml`))
         ? 'ttml'
