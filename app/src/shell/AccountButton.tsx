@@ -50,7 +50,7 @@ export function AccountButton() {
         <span className="sidebar-label min-w-0 flex-1 truncate">{active?.name ?? 'Account'}</span>
       </button>
       {anchor && (
-        <Menu anchor={anchor} placement="above-start" onClose={close} label="Account">
+        <Menu anchor={anchor} placement="above-start" onClose={close} label="Account" panelClassName="w-[min(260px,calc(100vw-16px))]">
           <MenuItem icon={<Settings size={17} />} onSelect={() => {
             close(); navigate(inSettings ? getLastNonSettingsHref() : '/settings', { state: { restoreScroll: true } });
           }}>

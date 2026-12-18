@@ -60,7 +60,7 @@ function Row({
         <Artwork src={track.thumbnail} displayWidth={40} radius="var(--radius-artwork-small)" />
         {/* The Γ£ò over the artwork's top-left, on hover. */}
         <button
-          className="absolute -top-1.5 -left-1.5 hidden size-[22px] place-items-center rounded-full bg-thick-material text-primary shadow-[0_1px_3px_#0004] [backdrop-filter:blur(10px)] group-hover/row:grid"
+          className="ciel-queue-action absolute -top-1.5 -left-1.5 grid size-7 place-items-center rounded-full bg-thick-material text-primary opacity-0 shadow-[0_1px_3px_#0004] [backdrop-filter:blur(10px)] group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100"
           aria-label={`Remove ${track.title}`}
           onClick={() => removeAt(at)}
         >
@@ -72,9 +72,9 @@ function Row({
         <span className="truncate type-body text-secondary">{track.artists.map((a) => a.name).join(', ')}</span>
       </button>
       <div className="relative grid items-center justify-items-end">
-        <span className="type-body tabular-nums text-secondary group-hover/row:invisible group-has-[[data-open]]/row:invisible">{formatDuration(track.durationSec)}</span>
+        <span className="ciel-queue-duration type-body tabular-nums text-secondary group-hover/row:invisible group-focus-within/row:invisible group-has-[[data-open]]/row:invisible">{formatDuration(track.durationSec)}</span>
         <button
-          className="absolute inset-y-0 right-0 my-auto hidden size-7 place-items-center rounded-full text-key group-hover/row:grid data-open:grid"
+          className="ciel-queue-action absolute inset-y-0 right-0 my-auto grid size-7 place-items-center rounded-full text-key opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-open:opacity-100"
           aria-label={`More options for ${track.title}`}
           aria-haspopup="menu"
           data-open={anchor !== null || undefined}

@@ -14,6 +14,7 @@ import {
 } from '@/components/icons/Transport';
 import { ExplicitBadge } from '@/components/music/ExplicitBadge';
 import { PillLoader } from '@/components/PillLoader';
+import { containTabFocus } from '@/components/focus';
 import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
@@ -682,6 +683,17 @@ export function FullScreenPlayer() {
     if (settled) close.current?.focus({ preventScroll: true });
   }, [settled]);
 
+  useEffect(() => {
+    if (fullScreenPhase !== 'open' || modalOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      // Menus are rendered in a portal and manage their own keyboard navigation.
+      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+      if (rootRef.current) containTabFocus(rootRef.current, event);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [fullScreenPhase, modalOpen]);
+
   // A title, artist or album link went somewhere: get out of the way so the page shows.
   useEffect(() => {
     if (pathname !== openedAt.current) setFullScreen(false);
@@ -836,10 +848,11 @@ export function FullScreenPlayer() {
         ref={rootRef}
         // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
         // --art, the artwork's side: Apple's 461px at 1440px wide, and never taller than the screen leaves room for.
-        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)] [--art:min(32vw,calc(100dvh-330px),720px)] max-md:[--art:min(84vw,calc(100dvh-330px),420px)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
+        className={`ciel-full-player fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate overflow-hidden text-primary [contain:strict] [transform:translate3d(0,0,0)]${isClosing ? ' pointer-events-none' : ''}${theater && playing && idle ? ' cursor-none' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="Now Playing"
+        tabIndex={-1}
         data-full-screen
         data-paused={!playing || undefined}
         onPointerMove={wake}
@@ -1005,7 +1018,7 @@ export function FullScreenPlayer() {
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex min-w-0 items-center">
                 <PageLink
-                  className={`min-w-0 max-w-full self-start truncate type-[600_17px/22px] ${pageLink}`}
+                  className={`ciel-player-title min-w-0 max-w-full self-start truncate ${pageLink}`}
                   href={albumHref(album?.id ?? null)}
                   resolve={() => albumPageFor(videoId, album, [title, artist].filter(Boolean).join(' '))}
                 >

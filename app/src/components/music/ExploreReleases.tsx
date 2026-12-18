@@ -1,33 +1,20 @@
-import { PrefetchLink } from '@/components/PrefetchLink';
-import { shelfCardSpacing } from '@/components/shelf';
+import { shelfCardSpacing, shelfSection } from '@/components/shelf';
 import type { MusicItem, Shelf } from '@/data/music/types';
-import { Artwork } from './Artwork';
-import { hrefFor } from './links';
-import { playTrack } from './play';
-import { ShelfArrows, ShelfView, useShelfScroll } from './ShelfView';
-import { editorialParts } from './exploreLayout';
+import { CircleLockup, SquareLockup, VideoLockup } from './Lockups';
+import { ShelfArrows, ShelfTitle, ShelfView, useShelfScroll } from './ShelfView';
 import { carouselTarget, focusCarouselCard } from './carouselNavigation';
 
 function ReleaseCard({ item }: { item: MusicItem }) {
-  const { kind, artist } = editorialParts(item.subtitle);
-  const contents = <>
-    <span className="block truncate text-[11px] font-semibold tracking-[.06em] text-secondary uppercase">{kind}</span>
-    <span className="block truncate text-[20px] leading-[25px] font-semibold text-primary">{item.title}</span>
-    <span className="mb-2 block truncate text-[20px] leading-[25px] font-semibold text-secondary">{artist}</span>
-    <Artwork src={item.thumbnail} displayWidth={360} aspect={1.5} radius="10px" eager />
-  </>;
-  const href = hrefFor(item);
-  const className = 'block w-full min-w-0 text-left';
-  return href ? <PrefetchLink to={href} className={className}>{contents}</PrefetchLink> : (
-    <button type="button" className={className} disabled={item.kind !== 'song' && item.kind !== 'video'}
-      onClick={() => playTrack(item)}>{contents}</button>
-  );
+  if (item.kind === 'artist') return <CircleLockup item={item} />;
+  if (item.wide) return <VideoLockup item={item} />;
+  return <SquareLockup item={item} />;
 }
 
 function ReleaseHeroes({ items, title }: { items: MusicItem[]; title: string }) {
   const { ref, edges, onScroll, page, dragProps } = useShelfScroll<HTMLUListElement>();
   return (
-    <section aria-label={title} aria-roledescription="carousel">
+    <section className={shelfSection} aria-label={title} aria-roledescription="carousel">
+      <ShelfTitle title={title} />
       <div className="group/shelf relative mb-2">
       <ul ref={ref} {...dragProps} onScroll={onScroll} aria-label={title}
         onKeyDown={(event) => {
@@ -44,9 +31,9 @@ function ReleaseHeroes({ items, title }: { items: MusicItem[]; title: string }) 
             if (focusCarouselCard(event.currentTarget, next)) break;
           }
         }}
-        className={`flex snap-x snap-mandatory overflow-x-auto px-(--body-gutter) scroll-px-(--body-gutter) [scrollbar-width:none] ${shelfCardSpacing}`}>
+        className={`-my-[15px] flex snap-x snap-mandatory overflow-x-auto px-(--body-gutter) py-[15px] scroll-px-(--body-gutter) [scrollbar-width:none] ${shelfCardSpacing}`}>
         {items.map((item, index) => (
-          <li key={`${item.id}-${index}`} className="w-[min(88%,360px)] flex-none snap-start">
+          <li key={`${item.id}-${index}`} className="w-[min(65%,220px)] flex-none snap-start">
             <ReleaseCard item={item} />
           </li>
         ))}

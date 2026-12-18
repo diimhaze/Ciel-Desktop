@@ -128,6 +128,8 @@ export default function SettingsPage() {
 
         {/* General settings */}
         {generalMatch && (
+          <>
+          <h2 className={accountMatch || listenTogetherMatch || connectMatch ? settingsUi.sectionHeader : settingsUi.sectionHeaderFirst}>General</h2>
           <Card>
             {addonsMatch && <AddonsLinkRow />}
             {match('Downloads') && (
@@ -149,6 +151,7 @@ export default function SettingsPage() {
               <LinkRow to="/settings/desktop" icon={<Monitor size={20} />} title="Desktop" value={DESKTOP_DETAIL} />
             )}
           </Card>
+          </>
         )}
 
         {q && !anyMatch && (

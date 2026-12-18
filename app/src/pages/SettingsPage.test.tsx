@@ -82,3 +82,17 @@ describe('SettingsPage footer', () => {
     expect(host.querySelector('footer')).toBeNull();
   });
 });
+
+describe('SettingsPage sections', () => {
+  it('labels the general settings group separately from accounts', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() => root.render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter><SettingsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    ));
+    const headings = [...host.querySelectorAll('h2')].map((h) => h.textContent);
+    expect(headings).toContain('Accounts');
+    expect(headings).toContain('General');
+  });
+});

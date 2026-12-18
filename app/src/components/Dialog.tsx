@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { isVisibleFocusable } from './focus';
+import { containTabFocus } from './focus';
 
 /**
  * The app's popup: a scrim, a 14px card that fades in with a slight zoom, a
@@ -34,29 +34,13 @@ export function Dialog({ title, description, children, actions, onClose, onSubmi
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const card = cardRef.current;
-    card?.focus();
+    if (card && !card.contains(document.activeElement)) card.focus();
     const onKey = (e: KeyboardEvent) => {
       if (!card || [...document.querySelectorAll('[data-ciel-dialog]')].at(-1) !== card) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         closeRef.current();
-      } else if (e.key === 'Tab') {
-        const controls = [...card.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        )].filter(isVisibleFocusable);
-        const first = controls[0];
-        const last = controls.at(-1);
-        if (!first || !last) {
-          e.preventDefault();
-          card.focus();
-        } else if (e.shiftKey && (document.activeElement === first || document.activeElement === card)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
+      } else if (e.key === 'Tab') containTabFocus(card, e);
     };
     window.addEventListener('keydown', onKey);
     return () => {

@@ -312,7 +312,7 @@ export function MenuItem({
 }: MenuItemProps) {
   return (
     <button
-      className="flex min-h-7 w-full items-center gap-2 rounded-[9px] px-2 py-1 text-start type-body text-primary transition-colors duration-100 enabled:hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary data-destructive:text-destructive"
+      className="flex min-h-9 w-full items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-start type-body text-primary transition-colors duration-100 enabled:hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary data-destructive:text-destructive"
       role={checked === undefined ? 'menuitem' : 'menuitemradio'}
       aria-checked={checked === undefined ? undefined : !!checked}
       data-destructive={destructive || undefined}
@@ -322,7 +322,7 @@ export function MenuItem({
       {checked !== undefined && <span className="inline-grid w-3.5 flex-none place-items-center text-key">{checked && <Check size={14} strokeWidth={2.6} />}</span>}
       {icon && <span className="inline-grid w-5 flex-none place-items-center text-secondary">{icon}</span>}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{children}</span>
+        <span className="break-words">{children}</span>
         {description && <span className="truncate text-[11px] leading-[14px] text-secondary">{description}</span>}
       </span>
       {trailing && <span className="flex-none text-secondary">{trailing}</span>}

@@ -45,3 +45,36 @@ Ciel Connect behavior while changing presentation.
 - Verify contrast against changing backgrounds and check reduced-motion behavior.
 - Run the workspace type checks and tests, then inspect representative screens.
 - Record any native-platform or account-dependent checks that could not run.
+
+## Visual audit fixtures
+
+Run `pnpm --filter @ciel/app dev` and open `/visual-audit.html` on the
+Vite server. Add `?page=explore&theme=light` or choose `home`, `radio`,
+`library`, `library/albums`, `library/songs`, `search`, `settings`,
+`settings/appearance` or `settings/audio-lab`. The `mode` parameter accepts
+`welcome`, `player`, `queue`, `lyrics` and `dialog`. For side-by-side 390 px
+previews, open `/visual-audit-frame.html?page=explore` or
+`/visual-audit-frame.html?mode=player`.
+
+These development-only fixtures use generated artwork and a simulated account
+and bridge. They exercise layout and navigation without playing audio or
+connecting a real account. The narrow previews use browser frames and check
+responsive CSS at 390 px. Native window chrome, hardware audio, screen-reader
+announcements and real device sync still need platform testing.
+
+## Verification record
+
+The Windows development environment was used to inspect desktop and 390 px
+light and dark layouts for the main screens, onboarding, Library navigation,
+Settings, dialogs, and the expanded player and queue. A Windows Electron build
+was also opened to check Library navigation and expanded artwork. The review
+corrected player artwork sizing and album grids at narrow widths, aligned
+Explore cards with the shared shelves, improved settings grouping and menu
+readability, and made queue actions keyboard reachable. Workspace type checks,
+tests and production builds are run with `pnpm typecheck`, `pnpm test` and
+`pnpm build`. The Windows desktop build also uses
+`pnpm --filter @ciel/desktop build:app`.
+
+The Windows build environment lacked MSVC, the Windows SDK and node-gyp
+headers, so its native WASAPI module was skipped. macOS and Linux native
+windows, hardware output and live Connect sessions were not verified here.

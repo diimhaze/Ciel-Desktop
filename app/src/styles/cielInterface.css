@@ -35,6 +35,47 @@
   font-weight: 500;
 }
 
+.ciel-library-sections {
+  max-width: 720px;
+  overflow: hidden;
+  border: 1px solid var(--labelDivider);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--pageBG) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+.ciel-library-row {
+  min-height: 54px;
+  transition: background-color 150ms ease;
+}
+.ciel-library-row + .ciel-library-row {
+  border-top: 1px solid var(--labelDivider);
+}
+.ciel-library-row:hover, .ciel-library-row:focus-visible {
+  background: color-mix(in srgb, var(--systemPrimary) 8%, transparent);
+}
+.ciel-library-row:focus-visible {
+  outline-offset: -3px;
+}
+.ciel-full-player {
+  --art: clamp(120px, min(32vw, calc(100dvh - 300px)), 640px);
+}
+.ciel-player-title {
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+}
+@media (max-width: 767px) {
+  .ciel-full-player {
+    --art: clamp(120px, min(84vw, calc(100dvh - 280px)), 420px);
+  }
+}
+
+@media (hover: none) {
+  .ciel-queue-action { opacity: 1; }
+  .ciel-queue-duration { visibility: hidden; }
+}
+
 .ciel-settings-group {
   border: 1px solid var(--labelDivider);
   background: color-mix(in srgb, var(--pageBG) 82%, transparent);

@@ -6,7 +6,6 @@ import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
 import { Outlet, useNavigate } from 'react-router';
-import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
@@ -127,27 +126,15 @@ export function AppShell() {
   }
 
   let banner = null;
-  if (mobile) {
+  if (mobile && !bannerDismissed) {
     banner = (
       <Banner
         title="Ciel is better in the app."
         detail="Phone browsers can’t run the Ciel extension. The Android app has everything."
         action={
-          <a className={bannerButtonClass} href={config.androidAppUrl} target="_blank" rel="noreferrer">
+          <a className={bannerButtonClass} href={config.androidAppUrl || 'https://github.com/diimhaze/Ciel/releases'} target="_blank" rel="noreferrer">
             Get the App
           </a>
-        }
-      />
-    );
-  } else if (extension.state === 'missing' && !bannerDismissed) {
-    banner = (
-      <Banner
-        title="Play YouTube Music with the Ciel extension."
-        detail="Playback, YouTube Music sign-in, Spotify and Discord need the extension. Addons and lyrics work without it."
-        action={
-          <PrefetchLink className={bannerButtonClass} to="/extension">
-            Get the Extension
-          </PrefetchLink>
         }
         onDismiss={dismissBanner}
       />

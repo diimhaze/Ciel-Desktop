@@ -39,9 +39,9 @@ export default function LibraryHomePage() {
   return <>
     <PageHeader title="Library" />
     <div className="mx-(--body-gutter) mt-5">
-      <nav aria-label="Library sections">
+      <nav aria-label="Library sections" className="ciel-library-sections">
         {rows.map(({ title, to, Icon }) => <PrefetchLink key={to} to={to}
-          className="flex items-center gap-4 border-b border-white/10 px-2 py-3.5 text-primary hover:bg-quinary">
+          className="ciel-library-row flex items-center gap-3 px-4 py-3.5 text-primary">
           <Icon size={23} className="text-secondary" />
           <span className="flex-1 type-body">{title}</span><ChevronRight size={17} className="text-secondary" />
         </PrefetchLink>)}
