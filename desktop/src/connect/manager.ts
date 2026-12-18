@@ -98,9 +98,7 @@ export class ConnectManager {
   private run() {
     this.lastNetwork = networkSignature();
     this.scanSoon();
-    this.scanTimer ??= setInterval(() => {
-      if (this.phones.some((p) => !this.live.get(p.id)?.link)) this.scanSoon();
-    }, SCAN_MS);
+    this.scanTimer ??= setInterval(() => this.scanSoon(), SCAN_MS);
     this.netTimer ??= setInterval(() => {
       const now = networkSignature();
       if (now !== this.lastNetwork) {

@@ -39,3 +39,14 @@ it('does not dial candidates discovered after Connect is turned off', async () =
   await scan;
   expect(mocks.greet).not.toHaveBeenCalled();
 });
+
+it('periodically discovers unpaired phones even when no devices are paired', async () => {
+  vi.useFakeTimers();
+  const manager = new ConnectManager(vi.fn());
+  const internals = manager as unknown as { run: () => void; halt: () => void };
+  try {
+    internals.run();
+    await vi.advanceTimersByTimeAsync(12_001);
+    expect(mocks.browse).toHaveBeenCalledTimes(2);
+  } finally { internals.halt(); vi.useRealTimers(); }
+});
