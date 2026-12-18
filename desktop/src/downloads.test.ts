@@ -59,6 +59,12 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('indexes other artwork when one clip becomes unreadable', async () => {
+    await saveAnimatedArt('Good', 'mp4', new Uint8Array([1]));
+    await saveAnimatedArt('Bad', 'mp4', new Uint8Array([2]));
+    io.unreadable = 'Bad.mp4';
+    expect((await findAnimatedArt({ title: 'Good' }))?.url).toContain('Good.mp4');
+  });
   it('continues listing when a song becomes unreadable', async () => {
     const root = ensureAppFolders();
     writeFileSync(join(root, 'songs', 'bad.mp3'), Buffer.from('audio'));

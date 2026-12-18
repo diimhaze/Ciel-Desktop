@@ -344,7 +344,8 @@ async function indexThumbnails(): Promise<IndexedThumb[]> {
       const extDot = extname(entry.name).toLowerCase();
       if (!ANIMATED_ART_EXTENSIONS.has(extDot)) return null;
       const fullPath = join(dir, entry.name);
-      const tags = await readMediaTags(fullPath);
+      const tags = await readMediaTags(fullPath).catch(() => null);
+      if (!tags) return null;
       return {
         fileName: entry.name,
         fullPath,
