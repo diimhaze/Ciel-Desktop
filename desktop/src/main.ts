@@ -35,6 +35,7 @@ import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders, usingFallbackAppFolder } from './appPaths';
 import { setWindowFullscreen } from './windowTransitions';
 import { loadWithRecovery } from './rendererLoad';
+import { runShutdownTasks } from './shutdown';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
@@ -597,10 +598,12 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
-  disposeExclusiveSync();
-  thumbar?.dispose();
-  playbackFlush();
-  extensionStorage().flush();
-  flushDesktopSettings();
-  configFlush();
+  runShutdownTasks([
+    ['exclusive audio', disposeExclusiveSync],
+    ['taskbar', () => thumbar?.dispose()],
+    ['playback', playbackFlush],
+    ['extension storage', () => extensionStorage().flush()],
+    ['desktop settings', flushDesktopSettings],
+    ['config', configFlush],
+  ], (name, error) => console.error(`Ciel: failed to flush ${name}`, error));
 });
