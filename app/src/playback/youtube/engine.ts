@@ -7,6 +7,7 @@ import { timed, trackLog } from '../trackLog';
 import { resolveLocalDownload, type ResolvedLocalDownload } from '../downloadedStore';
 import { botguard } from './botguard';
 import { streamRetryParameters } from './streamRetries';
+import { localFormatDetails } from './localFormat';
 import { config } from '@/config';
 import { desktop, type ExclusiveAudioState } from '@/desktop';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
@@ -1571,12 +1572,9 @@ export class YouTubeEngine {
       addon: null,
       format,
       stream: {
-        codec,
         itag: null,
         bitrateKbps,
-        sampleRateHz: codec === 'FLAC' || codec === 'ALAC' ? 44100 : null,
-        channels: 2,
-        bitDepth: codec === 'FLAC' || codec === 'ALAC' ? 16 : null,
+        ...localFormatDetails(codec),
         mode: 'local',
       },
       loudnessDb: null,
