@@ -188,20 +188,26 @@ export class ConnectManager {
     this.pairing = { deviceId: id, name, code: null, status: 'connecting' };
     this.changed();
     let cancelled = false;
+    let socket: Awaited<ReturnType<typeof greet>>['socket'] | null = null;
+    const cancel = () => {
+      cancelled = true;
+      socket?.close('cancelled');
+    };
+    this.pairingCancel = cancel;
     try {
       const greeting = await greet(found.host, found.port, this.own());
-      this.pairingCancel = () => {
-        cancelled = true;
-        greeting.socket.close('cancelled');
-      };
+      socket = greeting.socket;
+      if (cancelled) { socket.close('cancelled'); return; }
       const link = await Link.pair(
         greeting,
         this.own(),
         (code) => {
+          if (cancelled) return;
           this.pairing = { deviceId: id, name, code, status: 'waiting' };
           this.changed();
         },
         (key) => {
+          if (cancelled) return;
           this.phones = [
             ...this.phones.filter((p) => p.id !== greeting.hello.id),
             {
@@ -219,21 +225,21 @@ export class ConnectManager {
         },
         (message) => this.onMessage(greeting.hello.id, message),
       );
+      if (cancelled) { link.close('cancelled'); return; }
       this.attach(greeting.hello.id, link, found);
       this.pairing = { deviceId: id, name, code: this.pairing?.code ?? null, status: 'paired' };
     } catch (error) {
       const code = error instanceof HandshakeError ? error.code : 'protocol';
-      this.pairing = cancelled
-        ? null
-        : { deviceId: id, name, code: null, status: code === 'declined' ? 'declined' : 'failed', message: String(error instanceof Error ? error.message : error) };
+      if (!cancelled) this.pairing = { deviceId: id, name, code: null, status: code === 'declined' ? 'declined' : 'failed', message: String(error instanceof Error ? error.message : error) };
     } finally {
-      this.pairingCancel = null;
+      if (this.pairingCancel === cancel) this.pairingCancel = null;
       this.changed();
     }
   }
 
   cancelPairing() {
     this.pairingCancel?.();
+    this.pairingCancel = null;
     this.pairing = null;
     this.changed();
   }
