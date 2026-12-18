@@ -2519,6 +2519,9 @@ export const connectPlayer = {
     });
   },
   /** Puts this computer's own settings back after mirroring a phone. */
+  clearMirror(): void {
+    usePlayer.setState({ queue: [], index: -1, nowPlaying: null, status: 'idle', error: null });
+  },
   restoreSettings(settings: Pick<Settings, 'volume' | 'muted' | 'repeat' | 'shuffle'>): void {
     usePlayer.setState(settings);
     applyVolumes();

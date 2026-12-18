@@ -1,17 +1,27 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(), snapshot: vi.fn(async (): Promise<unknown> => null), pause: vi.fn(), onEvent: vi.fn((_fn: (event: unknown) => void) => () => {}), load: vi.fn(async () => {}), setRepeat: vi.fn(), onState: vi.fn(), subscribe: vi.fn((_fn: (after: unknown, before: unknown) => void) => () => {}),
+  send: vi.fn(), clearMirror: vi.fn(), snapshot: vi.fn(async (): Promise<unknown> => null), pause: vi.fn(), onEvent: vi.fn((_fn: (event: unknown) => void) => () => {}), load: vi.fn(async () => {}), setRepeat: vi.fn(), onState: vi.fn(), subscribe: vi.fn((_fn: (after: unknown, before: unknown) => void) => () => {}),
   state: {} as { queue: { track: unknown }[]; index: number; status: string; repeat: string },
 }));
 vi.mock('@/desktop', () => ({ desktop: { connect: { send: mocks.send, snapshot: mocks.snapshot, onEvent: mocks.onEvent } } }));
 vi.mock('@/state/player', () => ({
   usePlayer: { getState: () => ({ ...mocks.state, setRepeat: mocks.setRepeat }), setState: mocks.onState, subscribe: mocks.subscribe },
-  connectPlayer: { pause: mocks.pause, mirror: vi.fn(), load: mocks.load }, getPlayhead: () => ({ sec: 0 }),
+  connectPlayer: { pause: mocks.pause, mirror: vi.fn(), clearMirror: mocks.clearMirror, restoreSettings: vi.fn(), load: mocks.load }, getPlayhead: () => ({ sec: 0 }),
   getAudio: () => null, setRemoteHooks: vi.fn(),
 }));
-import { askPhoneForLyrics, startConnect, transferTo, useConnect } from './session';
+import { askPhoneForLyrics, startConnect, takeBack, transferTo, useConnect } from './session';
 beforeEach(() => { vi.clearAllMocks(); });
+
+it('clears the mirrored player when leaving a phone without a queue', async () => {
+  mocks.state = { queue: [], index: -1, status: 'idle', repeat: 'off' };
+  mocks.send.mockResolvedValue(true);
+  useConnect.setState({ snapshot: { enabled: true, name: 'Desktop', form: 'desktop', pairing: null,
+    devices: [{ id: 'phone', connected: true, state: { track: { id: 'abcdefghijk', title: 'Song' }, playing: true } } as never] }, remote: null });
+  await transferTo('phone');
+  takeBack();
+  expect(mocks.clearMirror).toHaveBeenCalledOnce();
+});
 
 it('does not replace a newer event with the initial snapshot', async () => {
   let resolve!: (value: unknown) => void;

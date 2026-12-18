@@ -187,9 +187,13 @@ function leaveRemote(play: boolean) {
   if (localSettings) connectPlayer.restoreSettings(localSettings);
   localSettings = null;
   const queue = device?.queue;
-  if (!device || !queue || !queue.tracks[queue.index]) return;
+  if (!device || !queue || !queue.tracks[queue.index]) {
+    connectPlayer.clearMirror();
+    return;
+  }
   const { tracks, index } = portable(queue.tracks, queue.index);
   if (index < 0) {
+    connectPlayer.clearMirror();
     if (play) toast('That track can’t play on this computer');
     return;
   }
