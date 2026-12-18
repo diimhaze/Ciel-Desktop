@@ -1,4 +1,5 @@
 import { open, type FileHandle } from 'node:fs/promises';
+import { readMp3 } from './mp3Tags';
 
 export interface MediaFileTags {
   title: string | null;
@@ -252,6 +253,9 @@ async function inspectFile(
     if (head.subarray(4, 8).toString('ascii') === 'ftyp') {
       return await readMp4(handle, stats.size, wantCover);
     }
+    if (head.toString('ascii', 0, 3) === 'ID3' || (head[0] === 0xff && (head[1]! & 0xe0) === 0xe0)) {
+      return await readMp3(handle, stats.size, wantCover);
+    }
     return { tags: { ...EMPTY_TAGS }, cover: null };
   } catch {
     return { tags: { ...EMPTY_TAGS }, cover: null };
@@ -265,7 +269,7 @@ export async function readMediaTags(filePath: string): Promise<MediaFileTags> {
   return (await inspectFile(filePath, false)).tags;
 }
 
-/** Extracts the embedded front-cover image from a downloaded FLAC or M4A file. */
+/** Extracts the embedded cover image from a downloaded audio file. */
 export async function readEmbeddedCover(filePath: string): Promise<EmbeddedCover | null> {
   return (await inspectFile(filePath, true)).cover;
 }
