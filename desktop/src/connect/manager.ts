@@ -84,6 +84,7 @@ export class ConnectManager {
   private lastNetwork = '';
   private readonly dialling = new Set<string>();
   private generation = 0;
+  private forgetVersion = 0;
 
   constructor(private readonly emit: Emit) {}
 
@@ -168,6 +169,7 @@ export class ConnectManager {
   }
 
   forget(id: string) {
+    this.forgetVersion++;
     this.phones = this.phones.filter((p) => p.id !== id);
     this.savePhones();
     this.live.get(id)?.link?.close('forgotten');
@@ -285,6 +287,7 @@ export class ConnectManager {
 
   /** Says hello to one candidate; resumes the session when it is a paired phone, lists it when not. */
   private async consider(candidate: Found, seen: Set<string>, generation = this.generation) {
+    const forgetVersion = this.forgetVersion;
     if (candidate.id && this.live.get(candidate.id)?.link) return;
     const key = `${candidate.host}:${candidate.port}`;
     if (this.dialling.has(key)) return;
@@ -292,7 +295,7 @@ export class ConnectManager {
     let peerId: string | null = null;
     try {
       const greeting = await greet(candidate.host, candidate.port, this.own(), candidate.via === 'mdns' ? 3000 : 1500);
-      if (!this.enabled || generation !== this.generation) { greeting.socket.close('off'); return; }
+      if (!this.enabled || generation !== this.generation || forgetVersion !== this.forgetVersion) { greeting.socket.close('cancelled'); return; }
       const id = greeting.hello.id;
       peerId = id;
       seen.add(id);
@@ -318,7 +321,7 @@ export class ConnectManager {
         return;
       }
       const link = await Link.resume(greeting, Buffer.from(phone.key, 'base64'), this.own(), (m) => this.onMessage(id, m));
-      if (!this.enabled || generation !== this.generation) { link.close('off'); return; }
+      if (!this.enabled || generation !== this.generation || forgetVersion !== this.forgetVersion) { link.close('cancelled'); return; }
       this.attach(id, link, found);
     } catch (error) {
       if (error instanceof HandshakeError && error.code === 'unpaired' && peerId) {

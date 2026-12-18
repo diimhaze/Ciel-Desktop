@@ -50,3 +50,23 @@ it('periodically discovers unpaired phones even when no devices are paired', asy
     expect(mocks.browse).toHaveBeenCalledTimes(2);
   } finally { internals.halt(); vi.useRealTimers(); }
 });
+
+it('does not attach a device forgotten while its session is resuming', async () => {
+  let resolve!: (value: unknown) => void;
+  const close = vi.fn();
+  mocks.greet.mockResolvedValueOnce({ hello: { id: 'phone', name: 'Phone', known: true }, socket: { close: vi.fn() } });
+  mocks.resume.mockReturnValueOnce(new Promise((r) => { resolve = r; }));
+  const manager = new ConnectManager(vi.fn());
+  const internals = manager as unknown as {
+    phones: unknown[]; savePhones: () => void; consider: (candidate: unknown, seen: Set<string>) => Promise<void>;
+  };
+  internals.phones = [{ id: 'phone', key: 'a2V5' }];
+  internals.savePhones = vi.fn();
+  const dialing = internals.consider({ id: 'phone', host: '127.0.0.1', port: 1234, via: 'mdns' }, new Set());
+  await Promise.resolve();
+  manager.forget('phone');
+  resolve({ close });
+  await dialing;
+  expect(close).toHaveBeenCalled();
+  expect(manager.snapshot().devices.some((d) => d.connected)).toBe(false);
+});
