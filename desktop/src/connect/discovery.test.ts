@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DiscoveryRecords, encodeQuery, parseResponse, sendPendingQueries } from './discovery';
+import { DiscoveryRecords, encodeQuery, guessSubnetGateway, parseResponse, sendPendingQueries } from './discovery';
 
 /** Builds the answer an Android phone's mDNS responder gives to our one-shot query. */
 function name(n: string): Buffer {
@@ -33,6 +33,12 @@ function response(): Buffer {
 }
 
 describe('mDNS', () => {
+  it('guesses a gateway within the actual subnet', () => {
+    expect(guessSubnetGateway('172.16.34.5', '255.255.240.0')).toBe('172.16.32.1');
+    expect(guessSubnetGateway('192.168.1.130', '255.255.255.128')).toBe('192.168.1.129');
+    expect(guessSubnetGateway('10.0.0.2', '255.255.255.254')).toBeNull();
+    expect(guessSubnetGateway('10.0.0.2', '255.0.255.0')).toBeNull();
+  });
   it('asks for the service by unicast', () => {
     const q = encodeQuery('_ciel._tcp.local');
     expect(q.readUInt16BE(4)).toBe(1);

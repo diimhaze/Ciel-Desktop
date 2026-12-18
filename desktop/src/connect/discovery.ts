@@ -113,13 +113,30 @@ export async function gateways(): Promise<string[]> {
     const ip = match[1]!;
     if (isGatewayCandidate(ip, read)) out.add(ip);
   }
-  for (const address of ipv4Interfaces()) {
-    const parts = address.split('.');
-    out.add(`${parts[0]}.${parts[1]}.${parts[2]}.1`);
+  for (const info of Object.values(os.networkInterfaces()).flat()) {
+    if (!info || info.family !== 'IPv4' || info.internal || info.address.startsWith('169.254.')) continue;
+    const guess = guessSubnetGateway(info.address, info.netmask);
+    if (guess) out.add(guess);
   }
   // Not this computer itself.
   for (const own of ipv4Interfaces()) out.delete(own);
   return [...out].filter((ip) => !ip.startsWith('0.') && !ip.startsWith('255.') && !ip.startsWith('127.'));
+}
+
+/** The first usable address in the interface's subnet, when it has host space. */
+export function guessSubnetGateway(address: string, netmask: string): string | null {
+  const parse = (s: string) => {
+    const parts = s.split('.');
+    if (parts.length !== 4 || parts.some((p) => !/^\d{1,3}$/.test(p) || Number(p) > 255)) return null;
+    return parts.reduce((n, p) => ((n << 8) | Number(p)) >>> 0, 0);
+  };
+  const ip = parse(address), mask = parse(netmask);
+  if (ip === null || mask === null || mask === 0) return null;
+  const hostMask = (~mask) >>> 0;
+  if ((hostMask & (hostMask + 1)) !== 0 || hostMask < 3) return null;
+  const network = (ip & mask) >>> 0;
+  const candidate = (network + (ip === network + 1 ? 2 : 1)) >>> 0;
+  return [24, 16, 8, 0].map((shift) => (candidate >>> shift) & 255).join('.');
 }
 
 function routeTable(): Promise<string> {
