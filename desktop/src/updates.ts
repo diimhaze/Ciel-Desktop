@@ -179,11 +179,17 @@ async function install(): Promise<boolean> {
     return true;
   }
   switch (installKind) {
-    case 'nsis':
+    case 'nsis': {
       // What electron-updater passes: install silently as an update, then start the app again.
-      spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      const installer = spawn(file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+      await new Promise<void>((resolve, reject) => {
+        installer.once('spawn', resolve);
+        installer.once('error', reject);
+      });
+      installer.unref();
       app.quit();
       return true;
+    }
     case 'dmg': {
       const error = await shell.openPath(file);
       if (error) throw new Error(error);

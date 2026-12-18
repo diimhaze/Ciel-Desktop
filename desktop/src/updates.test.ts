@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -11,7 +12,10 @@ const electron = vi.hoisted(() => ({
   afterRename: null as null | (() => void),
   afterPartialRemoved: null as null | (() => void),
   failDestination: null as null | string,
+  spawn: vi.fn(),
+  quit: vi.fn(),
 }));
+vi.mock('node:child_process', () => ({ spawn: electron.spawn }));
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>();
   return {
@@ -36,7 +40,7 @@ vi.mock('node:fs/promises', async (original) => {
   };
 });
 vi.mock('electron', () => ({
-  app: { getPath: () => electron.root, getVersion: () => '2.0.1' },
+  app: { getPath: () => electron.root, getVersion: () => '2.0.1', isPackaged: true, quit: electron.quit },
   ipcMain: { handle: (name: string, handler: (...args: never[]) => unknown) => electron.handlers.set(name, handler) },
   net: { fetch: electron.fetch },
   shell: {},
@@ -49,10 +53,34 @@ afterEach(async () => {
   if (electron.root) await rm(electron.root, { recursive: true, force: true });
   electron.handlers.clear();
   electron.fetch.mockReset();
+  electron.spawn.mockReset();
+  electron.quit.mockReset();
   electron.beforeRename = null;
   electron.afterRename = null;
   electron.afterPartialRemoved = null;
   electron.failDestination = null;
+});
+
+it.skipIf(process.platform !== 'win32')('keeps the app open if the installer cannot start', async () => {
+  electron.root = await mkdtemp(join(tmpdir(), 'ciel-update-launch-'));
+  const name = 'Ciel-2.0.2-win-x64.exe';
+  electron.fetch.mockResolvedValueOnce(Response.json({
+    tag_name: 'v2.0.2', html_url: 'https://example.invalid/release',
+    assets: [{ name, browser_download_url: 'https://example.invalid/installer', size: 1 }],
+  }));
+  electron.fetch.mockResolvedValueOnce(new Response(new Uint8Array([1])));
+  const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
+  electron.spawn.mockReturnValue(child);
+  serveUpdates(() => null, () => true);
+  await checkForUpdate();
+  const invoke = (key: string) => electron.handlers.get('ciel-update:' + key)!({} as never);
+  invoke('download');
+  await vi.waitFor(() => expect(invoke('snapshot')).toMatchObject({ download: { state: 'ready' } }));
+  const installing = invoke('install');
+  child.emit('error', new Error('Access denied'));
+  expect(await installing).toBe(false);
+  expect(electron.quit).not.toHaveBeenCalled();
+  expect(invoke('snapshot')).toMatchObject({ download: { state: 'failed' } });
 });
 
 it('does not offer an installer cancelled during publication', async () => {
