@@ -84,6 +84,19 @@ afterEach(() => {
 });
 
 describe('Connect with an Android-style listener', () => {
+  it('rejects malformed hello fields before using the nonce', async () => {
+    class InvalidSocket extends EventTarget {
+      constructor() { super(); queueMicrotask(() => this.dispatchEvent(new Event('open'))); }
+      send() {
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
+          data: JSON.stringify({ t: 'hello', v: 1, id: 'phone', name: 'Phone', nonce: '!!!' }),
+        })));
+      }
+      close() {}
+    }
+    vi.stubGlobal('WebSocket', InvalidSocket);
+    await expect(greet('127.0.0.1', 47231, own)).rejects.toMatchObject({ code: 'protocol' });
+  });
   it('pairs, exchanges sealed messages and resumes with the saved key', async () => {
     vi.stubGlobal('WebSocket', PhoneSocket);
     let code = '';

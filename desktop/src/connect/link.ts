@@ -6,7 +6,7 @@ import {
   type PairOffer,
   type SessionMessage,
 } from '@ciel/shared/connect';
-import { agree, Channel, generateKeyPair, nonce, pairingCode, pairingKey, sessionKeys, transcript } from './crypto';
+import { agree, Channel, generateKeyPair, nonce, NONCE_BYTES, pairingCode, pairingKey, sessionKeys, transcript } from './crypto';
 
 /**
  * One connection to a phone, from this side: the desktop dials, the phone
@@ -156,6 +156,14 @@ export interface Greeting {
   serverNonce: Buffer;
 }
 
+function validHello(hello: Hello): boolean {
+  const text = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 256;
+  if (![hello.id, hello.name, hello.platform, hello.form, hello.app].every(text) ||
+      typeof hello.nonce !== 'string' || (hello.known !== undefined && typeof hello.known !== 'boolean')) return false;
+  const bytes = Buffer.from(hello.nonce, 'base64');
+  return bytes.length === NONCE_BYTES && bytes.toString('base64') === hello.nonce;
+}
+
 /** Dials and says hello; the phone's hello back. */
 export async function greet(host: string, port: number, own: Own, timeoutMs = 3000): Promise<Greeting> {
   const socket = await open(host, port, timeoutMs);
@@ -174,6 +182,10 @@ export async function greet(host: string, port: number, own: Own, timeoutMs = 30
   if (back.v !== CONNECT_VERSION) {
     socket.close();
     throw new HandshakeError('version', `The phone speaks Connect v${back.v}`);
+  }
+  if (!validHello(back)) {
+    socket.close();
+    throw new HandshakeError('protocol', 'Invalid phone hello');
   }
   return { socket, hello: back, clientNonce, serverNonce: Buffer.from(back.nonce, 'base64') };
 }
