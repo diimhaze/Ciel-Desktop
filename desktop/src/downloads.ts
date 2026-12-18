@@ -37,7 +37,8 @@ export function cleanFileName(name: string): string {
     .replace(/[. ]+$/g, '')
     .trim()
     .slice(0, 150);
-  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(cleaned) || !cleaned ? 'Track' : cleaned;
+  const deviceName = cleaned.split('.')[0]?.trimEnd() ?? '';
+  return /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])$/i.test(deviceName) || !cleaned ? 'Track' : cleaned;
 }
 
 /** Writes [bytes] as [name].[extension] into `Ciel/songs` and returns its full path, or null if refused. */

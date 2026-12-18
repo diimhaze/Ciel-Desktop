@@ -31,6 +31,10 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it.each(['CON.txt', 'nul.mp3', 'LPT1.wav', 'COM¹.txt'])('rejects Windows device name %s', (name) => {
+    expect(cleanFileName(name)).toBe('Track');
+  });
+
   it('uses songs and lyrics subfolders under Ciel', () => {
     expect(APP_SUBFOLDERS).toContain('songs');
     expect(APP_SUBFOLDERS).toContain('lyrics');
