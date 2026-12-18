@@ -8,7 +8,14 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@tanstack/react-query', async (original) => ({ ...await original<typeof import('@tanstack/react-query')>(), useQuery: mocks.query }));
 vi.mock('@/state/player', () => ({ usePlayer: (select: (s: typeof mocks.player) => unknown) => select(mocks.player) }));
-import { useLyrics } from './useLyrics';
+import { useLyrics, useLyricsUi } from './useLyrics';
+
+it('bounds remembered per-track provider selections', () => {
+  useLyricsUi.setState({ picked: {}, states: {} });
+  for (let i = 0; i <= 100; i++) useLyricsUi.getState().pick('track-' + i, 'lrclib');
+  expect(Object.keys(useLyricsUi.getState().picked)).toHaveLength(100);
+  expect(useLyricsUi.getState().picked['track-0']).toBeUndefined();
+});
 
 it('changes the lyrics query when duration or album arrives', () => {
   function Probe() { useLyrics(); return null; }

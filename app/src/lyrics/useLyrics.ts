@@ -15,14 +15,22 @@ interface LyricsUi {
   pick: (videoId: string, source: LyricsSourceId | null) => void;
 }
 
+function rememberTrack<T>(record: Record<string, T>, id: string, value: T): Record<string, T> {
+  const next = { ...record };
+  delete next[id];
+  next[id] = value;
+  const keys = Object.keys(next);
+  if (keys.length > 100) delete next[keys[0]!];
+  return next;
+}
+
 export const useLyricsUi = create<LyricsUi>()((set) => ({
   picked: {},
   states: {},
   pick: (videoId, source) =>
     set((s) => {
-      const picked = { ...s.picked };
-      if (source) picked[videoId] = source;
-      else delete picked[videoId];
+      const picked = source ? rememberTrack(s.picked, videoId, source) : { ...s.picked };
+      if (!source) delete picked[videoId];
       return { picked };
     }),
 }));
@@ -34,7 +42,7 @@ onGranted(() => {
 });
 
 function reportState(videoId: string, source: LyricsSourceId, state: SourceState) {
-  useLyricsUi.setState((s) => ({ states: { ...s.states, [videoId]: { ...s.states[videoId], [source]: state } } }));
+  useLyricsUi.setState((s) => ({ states: rememberTrack(s.states, videoId, { ...s.states[videoId], [source]: state }) }));
 }
 
 /** The playing track's lyrics, from the provider chain or the provider picked for it. */
