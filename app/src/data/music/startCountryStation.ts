@@ -3,6 +3,7 @@ import { asEntry } from '@/playback/queue/timeline';
 import { useFeedCountries } from '@/state/feedCountries';
 import { usePlayer } from '@/state/player';
 import { useRadioHistory } from '@/state/radioHistory';
+import { toast } from '@/state/toast';
 import { fetchCountryCollection, type CountryChartItem } from './countryCharts';
 import { resolveCountryTrack, rotateChart } from './countryRadio';
 
@@ -42,16 +43,27 @@ async function fillCountryQueue(
     const regions = useFeedCountries.getState().countries;
     return (!regions.length || regions.includes(country)) && state.queue[state.index]?.source?.id === id;
   };
-  // Resolve a few at a time. Stop requests as soon as the listener leaves the station.
-  for (let i = 0; i < remaining.length && stillPlaying(); i += 3) {
-    const matches = await Promise.all(remaining.slice(i, i + 3).map((item) =>
+  const fill = async (items: CountryChartItem[]) => {
+    const failed: CountryChartItem[] = [];
+    // Resolve a few at a time. Stop requests as soon as the listener leaves the station.
+    for (let i = 0; i < items.length && stillPlaying(); i += 3) {
+      const batch = items.slice(i, i + 3);
+      const matches = await Promise.all(batch.map((item) =>
       resolveCountryTrack(item, country).catch(() => null)));
-    if (!stillPlaying()) return;
-    const entries = matches.flatMap((track) => {
-      if (!track || seen.has(track.videoId)) return [];
-      seen.add(track.videoId);
-      return [asEntry(track, 'context', source)];
-    });
-    if (entries.length) usePlayer.setState((state) => ({ queue: [...state.queue, ...entries] }));
-  }
+      if (!stillPlaying()) return;
+      const entries = matches.flatMap((track, index) => {
+        if (!track) { failed.push(batch[index]!); return []; }
+        if (seen.has(track.videoId)) return [];
+        seen.add(track.videoId);
+        return [asEntry(track, 'context', source)];
+      });
+      if (entries.length) usePlayer.setState((state) => ({ queue: [...state.queue, ...entries] }));
+    }
+    if (failed.length && stillPlaying()) {
+      toast(`Couldn’t find ${failed.length} country radio song(s)`, {
+        label: 'Retry', run: () => { if (stillPlaying()) void fill(failed); },
+      }, 10000);
+    }
+  };
+  await fill(remaining);
 }
