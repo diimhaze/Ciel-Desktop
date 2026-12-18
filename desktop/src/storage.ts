@@ -13,6 +13,7 @@ export class FileStorage {
   private data: Record<string, unknown> = {};
   private readonly listeners = new Set<Listener>();
   private writing: ReturnType<typeof setTimeout> | undefined;
+  private retryDelay = 1000;
 
   constructor(private readonly file: string) {
     try {
@@ -67,10 +68,18 @@ export class FileStorage {
   flush(): void {
     clearTimeout(this.writing);
     this.writing = undefined;
-    mkdirSync(dirname(this.file), { recursive: true });
-    const temp = `${this.file}.tmp`;
-    writeFileSync(temp, JSON.stringify(this.data));
-    renameSync(temp, this.file);
+    try {
+      mkdirSync(dirname(this.file), { recursive: true });
+      const temp = `${this.file}.tmp`;
+      writeFileSync(temp, JSON.stringify(this.data));
+      renameSync(temp, this.file);
+      this.retryDelay = 1000;
+    } catch (error) {
+      console.error('Ciel: could not save extension storage', error);
+      this.writing = setTimeout(() => this.flush(), this.retryDelay);
+      this.writing.unref?.();
+      this.retryDelay = Math.min(this.retryDelay * 2, 30_000);
+    }
   }
 
   private changed(changes: Changes): void {
