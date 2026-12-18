@@ -67,6 +67,10 @@ describe('extendStation (QueueBuilder)', () => {
     const seed = track('aaa', 'Kesariya');
     expect(ids(extendStation([seed], [{ track: seed, isVideo: false }, song('bbb', 'Tum Hi Ho'), song('aaa', 'Kesariya')], 10))).toEqual(['bbb']);
   });
+  it('uses another cut when all preferred cuts are already queued', () => {
+    const seed = track('aaa', 'Kesariya');
+    expect(ids(extendStation([seed], [{ track: seed, isVideo: false }, video('bbb', 'Another song')], 10))).toEqual(['bbb']);
+  });
   it('drops a duplicate that only differs by video cut', () => {
     expect(ids(extendStation([], [song('aaa', 'Channa Mereya'), song('bbb', 'Channa Mereya (Official Video)'), song('ccc', 'Ae Dil Hai Mushkil')], 10))).toEqual(['aaa', 'ccc']);
   });

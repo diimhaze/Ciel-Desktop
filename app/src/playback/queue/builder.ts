@@ -85,7 +85,7 @@ export function extendStation(
   // differently for any title match. The catalogue cut is what a music app
   // wants — unless a music video is playing, when the station carries on in
   // pictures. Either way the other kind only stands in when there's nothing else.
-  const wanted = candidates.filter((c) => c.isVideo === preferVideo);
+  const wanted = candidates.filter((c) => c.isVideo === preferVideo && !taken.some((t) => isSameRecording(t, c.track)));
   const ordered = (wanted.length ? wanted : candidates).map((c) => c.track);
 
   for (const candidate of ordered) {
