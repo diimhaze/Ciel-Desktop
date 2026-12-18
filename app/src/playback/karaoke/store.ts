@@ -39,6 +39,7 @@ export const useKaraoke = create<KaraokeState>()(() => ({
 export const setKaraokeOn = (on: boolean) => useKaraoke.setState({ on });
 
 export function setKaraokeLevel(level: number) {
+  if (!Number.isFinite(level)) return;
   const clamped = Math.min(1, Math.max(0, level));
   useKaraoke.setState({ level: clamped });
   try { localStorage.setItem(LEVEL_KEY, String(clamped)); } catch { /* Keep the level for this session. */ }
