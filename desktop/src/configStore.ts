@@ -5,6 +5,7 @@ import { appRoot } from './appPaths';
 let cache: Record<string, unknown> = {};
 let loaded = false;
 let writing: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = 1000;
 
 function configFile(): string {
   return join(appRoot(), 'config', 'settings.json');
@@ -42,11 +43,19 @@ export function configFlush(): void {
     clearTimeout(writing);
     writing = undefined;
   }
-  const file = configFile();
-  mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.tmp`;
-  writeFileSync(temp, JSON.stringify(cache, null, 2));
-  renameSync(temp, file);
+  try {
+    const file = configFile();
+    mkdirSync(dirname(file), { recursive: true });
+    const temp = `${file}.tmp`;
+    writeFileSync(temp, JSON.stringify(cache, null, 2));
+    renameSync(temp, file);
+    retryDelay = 1000;
+  } catch (error) {
+    console.error('Ciel: could not save settings', error);
+    writing = setTimeout(configFlush, retryDelay);
+    writing.unref?.();
+    retryDelay = Math.min(retryDelay * 2, 30_000);
+  }
 }
 
 function scheduleFlush(): void {

@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({ root: '' }));
 vi.mock('electron', () => ({ app: { getPath: () => state.root } }));
 
 it('recovers from a null settings file', async () => {
+  vi.resetModules();
   state.root = mkdtempSync(join(tmpdir(), 'ciel-config-'));
   try {
     const dir = join(state.root, 'Ciel', 'config');
@@ -18,4 +19,23 @@ it('recovers from a null settings file', async () => {
     configFlush();
     expect(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))).toEqual({ theme: 'dark' });
   } finally { rmSync(state.root, { recursive: true, force: true }); }
+});
+
+it('retries settings after a failed write', async () => {
+  vi.resetModules();
+  state.root = mkdtempSync(join(tmpdir(), 'ciel-config-retry-'));
+  const blocked = join(state.root, 'Ciel');
+  writeFileSync(blocked, 'blocked');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const { configSet, configFlush } = await import('./configStore');
+    configSet({ theme: 'light' });
+    expect(() => configFlush()).not.toThrow();
+    rmSync(blocked);
+    configFlush();
+    expect(JSON.parse(readFileSync(join(blocked, 'config', 'settings.json'), 'utf8'))).toEqual({ theme: 'light' });
+  } finally {
+    log.mockRestore();
+    rmSync(state.root, { recursive: true, force: true });
+  }
 });
