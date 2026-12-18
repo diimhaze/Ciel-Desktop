@@ -148,6 +148,15 @@ function failFrom(item: Incoming): never {
   throw new HandshakeError('protocol');
 }
 
+function isReady(bytes: Buffer): boolean {
+  try {
+    const value: unknown = JSON.parse(bytes.toString('utf8'));
+    return !!value && typeof value === 'object' && (value as { t?: unknown }).t === 'ready';
+  } catch {
+    return false;
+  }
+}
+
 /** A phone's answer to hello: who it is, and whether it still holds a key for us. */
 export interface Greeting {
   socket: Socket;
@@ -254,7 +263,11 @@ export class Link {
       failFrom(answer);
     }
     const ready = channel.open(answer.bytes);
-    if (!ready || (JSON.parse(ready.toString('utf8')) as { t?: string }).t !== 'ready') {
+    if (ready && !isReady(ready)) {
+      socket.close();
+      throw new HandshakeError('protocol');
+    }
+    if (!ready) {
       socket.close();
       throw new HandshakeError('unpaired');
     }
@@ -291,7 +304,7 @@ export class Link {
       const [c2s, s2c] = sessionKeys(key, clientNonce, serverNonce);
       const channel = new Channel(c2s, s2c);
       const ready = channel.open(decided.bytes);
-      if (!ready || (JSON.parse(ready.toString('utf8')) as { t?: string }).t !== 'ready') throw new HandshakeError('protocol');
+      if (!ready || !isReady(ready)) throw new HandshakeError('protocol');
       onPaired(key);
       socket.ws.send(frame(channel.seal(Buffer.from(JSON.stringify({ t: 'ready', name: own.name })))));
       return new Link(socket, channel, hello, onMessage);

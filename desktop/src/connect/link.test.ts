@@ -84,6 +84,20 @@ afterEach(() => {
 });
 
 describe('Connect with an Android-style listener', () => {
+  it('closes the socket when an authenticated ready frame contains invalid JSON', async () => {
+    const key = Buffer.alloc(32, 1);
+    const clientNonce = nonce();
+    const serverNonce = nonce();
+    const [c2s, s2c] = sessionKeys(key, clientNonce, serverNonce);
+    const peer = new Channel(s2c, c2s);
+    const close = vi.fn();
+    const greeting = {
+      hello: { known: true }, clientNonce, serverNonce,
+      socket: { close, ws: { send: vi.fn() }, next: async () => ({ bytes: peer.seal(Buffer.from('{')) }) },
+    };
+    await expect(Link.resume(greeting as never, key, own, () => {})).rejects.toMatchObject({ code: 'protocol' });
+    expect(close).toHaveBeenCalled();
+  });
   it('rejects malformed hello fields before using the nonce', async () => {
     class InvalidSocket extends EventTarget {
       constructor() { super(); queueMicrotask(() => this.dispatchEvent(new Event('open'))); }
