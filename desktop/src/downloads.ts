@@ -1,5 +1,5 @@
 import { shell } from 'electron';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { readdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { fileRangeStream } from './fileRangeStream';
@@ -17,6 +17,7 @@ const MAX_ANIMATED_ART_BYTES = 128 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set(['.flac', '.m4a', '.mp3', '.opus', '.ogg', '.webm', '.wav', '.aac', '.alac', '.mp4']);
 const LYRICS_EXTENSIONS = new Set(['.ttml', '.lrc']);
 const ANIMATED_ART_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ts']);
+const pendingDownloadStems = new Set<string>();
 
 function songsDir(): string {
   return join(ensureAppFolders(), 'songs');
@@ -48,13 +49,21 @@ export async function saveDownload(name: unknown, extension: unknown, bytes: unk
   if (!AUDIO_EXTENSIONS.has(ext) || bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) return null;
   const dir = songsDir();
   const base = cleanFileName(name);
+  const occupied = new Set(readdirSync(dir).map((entry) => basename(entry, extname(entry)).toLowerCase()));
   for (let n = 1; ; n++) {
-    const path = join(dir, n === 1 ? base + ext : `${base} (${n})${ext}`);
+    const stem = n === 1 ? base : `${base} (${n})`;
+    const key = join(dir, stem).toLowerCase();
+    if (occupied.has(stem.toLowerCase()) || pendingDownloadStems.has(key)) continue;
+    pendingDownloadStems.add(key);
+    const path = join(dir, stem + ext);
     try {
       await writeFile(path, bytes, { flag: 'wx' });
       return path;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      occupied.add(stem.toLowerCase());
+    } finally {
+      pendingDownloadStems.delete(key);
     }
   }
 }

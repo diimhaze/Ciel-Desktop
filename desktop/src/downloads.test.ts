@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const io = vi.hoisted(() => ({ delayWrites: false }));
@@ -43,6 +43,17 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('keeps different formats from sharing a lyrics stem', async () => {
+    const mp3 = await saveDownload('Same title', 'mp3', new Uint8Array([1]));
+    const flac = await saveDownload('Same title', 'flac', new Uint8Array([2]));
+    const stem = (path: string) => basename(path, extname(path));
+    expect(stem(mp3!)).not.toBe(stem(flac!));
+    const first = await saveLyrics(stem(mp3!), 'lrc', '[00:01]First');
+    const second = await saveLyrics(stem(flac!), 'lrc', '[00:01]Second');
+    expect(first).not.toBe(second);
+    expect(readFileSync(first!, 'utf8')).toContain('First');
+  });
+
   it('keeps concurrent downloads with the same name separate', async () => {
     io.delayWrites = true;
     try {
