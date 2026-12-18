@@ -65,8 +65,10 @@ function remember(videoId: string, isrc: string | null | undefined) {
 
 const cache = new Map<string, { at: number; result: LyricsResult | null }>();
 const CACHE_LIMIT = 100;
+let cacheGeneration = 0;
 
-function cacheResult(key: string, result: LyricsResult | null) {
+function cacheResult(key: string, result: LyricsResult | null, generation: number) {
+  if (generation !== cacheGeneration) return;
   cache.delete(key);
   cache.set(key, { at: Date.now(), result });
   if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
@@ -74,6 +76,7 @@ function cacheResult(key: string, result: LyricsResult | null) {
 
 /** Drops every remembered answer: a newly allowed host may have what was missing. */
 export function forgetLyrics() {
+  cacheGeneration++;
   cache.clear();
 }
 
@@ -142,6 +145,7 @@ export async function lookupLyrics(
   track: LyricsTrack,
   { only, ignoreLocal, onSource }: LookupOptions = {},
 ): Promise<LyricsResult | null> {
+  const generation = cacheGeneration;
   const savedPath = !only && !ignoreLocal ? (useDownloads.getState().downloaded[track.videoId] ?? null) : null;
   const sequence = only ? [only] : enabledSources();
   if (!sequence.length && !savedPath) return null;
@@ -158,7 +162,7 @@ export async function lookupLyrics(
 
   const localLyrics = await lookupSavedLocalLyrics(track.videoId, savedPath);
   if (localLyrics) {
-    cacheResult(key, localLyrics);
+    cacheResult(key, localLyrics, generation);
     return localLyrics;
   }
   // One device asks the lyrics servers, not two: a connected phone answers
@@ -167,7 +171,7 @@ export async function lookupLyrics(
     const shared = await peerLyrics(track).catch(() => undefined);
     if (shared !== undefined) {
       if (shared && shared.source !== 'local') onSource?.(shared.source, 'found');
-      cacheResult(key, shared);
+      cacheResult(key, shared, generation);
       return shared;
     }
   }
@@ -263,6 +267,6 @@ export async function lookupLyrics(
     else plain ??= found;
   }
   winner ??= lineSynced ?? plain;
-  cacheResult(key, winner);
+  cacheResult(key, winner, generation);
   return winner;
 }

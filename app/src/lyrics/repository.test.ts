@@ -19,6 +19,22 @@ vi.mock('./providers', () => ({
 }));
 
 describe('lookupLyrics', () => {
+  it('does not cache an answer that was invalidated while pending', async () => {
+    forgetLyrics();
+    let resolve!: (value: null) => void;
+    const peer = vi.fn().mockReturnValueOnce(new Promise<null>((r) => { resolve = r; })).mockResolvedValue(null);
+    setPeerLyrics(peer);
+    const track = { videoId: 'invalidate1', title: 'Song', artist: 'Artist', durationMs: 1000, album: null };
+    try {
+      const old = lookupLyrics(track);
+      await Promise.resolve();
+      forgetLyrics();
+      resolve(null);
+      await old;
+      await lookupLyrics(track);
+      expect(peer).toHaveBeenCalledTimes(2);
+    } finally { setPeerLyrics(null); forgetLyrics(); }
+  });
   it('evicts old lyrics results when the cache reaches its limit', async () => {
     forgetLyrics();
     const peer = vi.fn(async () => null);
