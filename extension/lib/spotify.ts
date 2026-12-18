@@ -72,6 +72,7 @@ interface WebPlayer {
 
 const WEB_PLAYER_KEY = 'spotify.webPlayer';
 let webPlayerCache: WebPlayer | null = null;
+let webPlayerRead: Promise<WebPlayer> | null = null;
 
 /**
  * A JavaScript string literal's body, unescaped. The bundle writes its secrets
@@ -143,15 +144,21 @@ async function readWebPlayer(): Promise<WebPlayer> {
 }
 
 /** Kept in storage, not just memory: the bundle is 4 MB, and the worker restarts often. */
-async function webPlayer(force = false): Promise<WebPlayer> {
+export async function webPlayer(force = false): Promise<WebPlayer> {
   if (!force) {
-    webPlayerCache ??= ((await browser.storage.local.get(WEB_PLAYER_KEY))[WEB_PLAYER_KEY] as WebPlayer | undefined) ?? null;
+    if (!webPlayerCache) {
+      const stored = (await browser.storage.local.get(WEB_PLAYER_KEY))[WEB_PLAYER_KEY] as WebPlayer | undefined;
+      webPlayerCache ??= stored ?? null;
+    }
     const cached = webPlayerCache;
     if (cached && Date.now() - cached.at < (cached.complete ? FOUND_TTL_MS : MISSED_TTL_MS)) return cached;
   }
-  webPlayerCache = await readWebPlayer();
-  await browser.storage.local.set({ [WEB_PLAYER_KEY]: webPlayerCache });
-  return webPlayerCache;
+  webPlayerRead ??= readWebPlayer().then(async (result) => {
+    webPlayerCache = result;
+    await browser.storage.local.set({ [WEB_PLAYER_KEY]: result });
+    return result;
+  }).finally(() => { webPlayerRead = null; });
+  return webPlayerRead;
 }
 
 // ---- TOTP (DesktopSpotifyToken.totp) -----------------------------------------------
