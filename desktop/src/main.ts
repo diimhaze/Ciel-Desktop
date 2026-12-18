@@ -33,6 +33,7 @@ import { releaseMemoryWhileHidden } from './memory';
 import { attachTrayWindow, closeToTray, refreshTrayIcon, flushDesktopSettings, onSessionEnd, resolveTrayRpc, settingsNow, setUpTray, updateTrayPlayback } from './tray';
 import { setUpThumbar, type ThumbarController } from './thumbar';
 import { ensureAppFolders, usingFallbackAppFolder } from './appPaths';
+import { setWindowFullscreen } from './windowTransitions';
 import { deleteDownload, downloadExists, findAnimatedArt, handleLocalAudioRequest, handleLocalThumbRequest, listDownloads, readDownloadCover, readLyrics, revealDownload, saveAnimatedArt, saveDownload, saveLyrics } from './downloads';
 import { configFlush, configGet, configSet } from './configStore';
 import { playbackFlush, playbackGet, playbackSaveNow, playbackSet } from './playbackStore';
@@ -515,8 +516,7 @@ app.whenReady().then(async () => {
   }));
   ipcMain.handle('ciel-window:set-fullscreen', (event, on: unknown) => {
     if (!fromPage(event) || !mainWindow) return null;
-    mainWindow.setFullScreen(!!on);
-    return mainWindow.isFullScreen();
+    return setWindowFullscreen(mainWindow, !!on);
   });
 
   // Window control IPC for the frameless custom title bar.
