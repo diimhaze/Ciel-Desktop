@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,20 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('keeps sidecars while another file still shares the stem', async () => {
+    const first = await saveDownload('Shared', 'mp3', new Uint8Array([1]));
+    const other = join(musicRoot, 'Ciel', 'songs', 'Shared.flac');
+    writeFileSync(other, new Uint8Array([2]));
+    const lyrics = await saveLyrics('Shared', 'lrc', '[00:01]Hello');
+    const art = await saveAnimatedArt('Shared', 'mp4', new Uint8Array([3]));
+    await deleteDownload(first);
+    expect(readFileSync(lyrics!, 'utf8')).toContain('Hello');
+    expect(readFileSync(art!)[0]).toBe(3);
+    await deleteDownload(other);
+    expect(() => readFileSync(lyrics!)).toThrow();
+    expect(() => readFileSync(art!)).toThrow();
+  });
+
   it('keeps different formats from sharing a lyrics stem', async () => {
     const mp3 = await saveDownload('Same title', 'mp3', new Uint8Array([1]));
     const flac = await saveDownload('Same title', 'flac', new Uint8Array([2]));

@@ -523,8 +523,13 @@ export async function deleteDownload(path: unknown): Promise<boolean> {
       }
     }
   };
-  await removeSidecars(lyricsDir(), LYRICS_EXTENSIONS);
-  await removeSidecars(thumbnailsDir(), ANIMATED_ART_EXTENSIONS);
+  const remaining = await readdir(songsDir(), { withFileTypes: true }).catch(() => null);
+  const sameStem = (name: string) => basename(name, extname(name)).normalize('NFC').toLowerCase() === stem.normalize('NFC').toLowerCase();
+  const shared = !remaining || remaining.some((entry) => entry.isFile() && AUDIO_EXTENSIONS.has(extname(entry.name).toLowerCase()) && sameStem(entry.name));
+  if (!shared) {
+    await removeSidecars(lyricsDir(), LYRICS_EXTENSIONS);
+    await removeSidecars(thumbnailsDir(), ANIMATED_ART_EXTENSIONS);
+  }
 
   // Clean up an album-shared animated cover only once no remaining song shares that album.
   const deletedAlbum = deletedTags?.album?.trim();
