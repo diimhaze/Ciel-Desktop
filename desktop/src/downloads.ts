@@ -89,9 +89,19 @@ export async function saveAnimatedArt(name: unknown, extension: unknown, bytes: 
   if (!ANIMATED_ART_EXTENSIONS.has(ext) || bytes.byteLength === 0 || bytes.byteLength > MAX_ANIMATED_ART_BYTES) {
     return null;
   }
-  const path = join(thumbnailsDir(), cleanFileName(name) + ext);
-  await writeFile(path, bytes);
-  return path;
+  const dir = thumbnailsDir();
+  const base = cleanFileName(name);
+  for (let n = 1; ; n++) {
+    const path = join(dir, (n === 1 ? base : `${base} (${n})`) + ext);
+    try {
+      await writeFile(path, bytes, { flag: 'wx' });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const info = await stat(path).catch(() => null);
+      if (info?.size === bytes.byteLength && (await readFile(path).catch(() => null))?.equals(bytes)) return path;
+    }
+  }
 }
 
 function isInside(parent: string, target: string, allowed: Set<string>): boolean {

@@ -59,6 +59,14 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('preserves different animated clips with the same filename', async () => {
+    const first = await saveAnimatedArt('Same album', 'mp4', new Uint8Array([1]));
+    const second = await saveAnimatedArt('Same album', 'mp4', new Uint8Array([2]));
+    expect(second).not.toBe(first);
+    expect(readFileSync(first!)[0]).toBe(1);
+    expect(readFileSync(second!)[0]).toBe(2);
+    expect(await saveAnimatedArt('Same album', 'mp4', new Uint8Array([1]))).toBe(first);
+  });
   it('indexes other artwork when one clip becomes unreadable', async () => {
     await saveAnimatedArt('Good', 'mp4', new Uint8Array([1]));
     await saveAnimatedArt('Bad', 'mp4', new Uint8Array([2]));
