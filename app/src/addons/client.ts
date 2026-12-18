@@ -151,7 +151,7 @@ export class AddonClient {
       }
       if (!manifest.id) throw new AddonRejected('That URL answered, but not with an addon manifest');
       if (!isPlayable(manifest)) throw new AddonRejected(`This addon declares ${manifest.resources.join(', ')}; Ciel needs search`);
-      if (manifest.requiresCielAuth) this.authRequired = true;
+      this.authRequired = manifest.requiresCielAuth;
       return manifest;
     });
   }
