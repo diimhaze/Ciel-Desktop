@@ -3,6 +3,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const io = vi.hoisted(() => ({ delayWrites: false }));
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  return {
+    ...fs,
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
+      if (io.delayWrites) await new Promise((resolve) => setTimeout(resolve, 20));
+      return fs.writeFile(...args);
+    },
+  };
+});
+
 const mockShowItemInFolder = vi.fn();
 const mockOpenPath = vi.fn().mockResolvedValue('');
 let musicRoot = '';
@@ -31,6 +43,16 @@ afterEach(() => {
 });
 
 describe('desktop downloads storage', () => {
+  it('keeps concurrent downloads with the same name separate', async () => {
+    io.delayWrites = true;
+    try {
+    const paths = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+      saveDownload('Same song', 'mp3', new Uint8Array([i + 1]))));
+    expect(new Set(paths).size).toBe(8);
+    expect(paths.map((path) => readFileSync(path!)[0])).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    } finally { io.delayWrites = false; }
+  });
+
   it.each(['CON.txt', 'nul.mp3', 'LPT1.wav', 'COM¹.txt'])('rejects Windows device name %s', (name) => {
     expect(cleanFileName(name)).toBe('Track');
   });

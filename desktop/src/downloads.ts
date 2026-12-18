@@ -48,10 +48,15 @@ export async function saveDownload(name: unknown, extension: unknown, bytes: unk
   if (!AUDIO_EXTENSIONS.has(ext) || bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES) return null;
   const dir = songsDir();
   const base = cleanFileName(name);
-  let path = join(dir, base + ext);
-  for (let n = 2; existsSync(path); n++) path = join(dir, `${base} (${n})${ext}`);
-  await writeFile(path, bytes);
-  return path;
+  for (let n = 1; ; n++) {
+    const path = join(dir, n === 1 ? base + ext : `${base} (${n})${ext}`);
+    try {
+      await writeFile(path, bytes, { flag: 'wx' });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
 }
 
 /** Writes [content] as [name].[extension] (`.ttml` or `.lrc`) into `Ciel/lyrics`. */
