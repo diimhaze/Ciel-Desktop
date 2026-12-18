@@ -298,7 +298,7 @@ function onControl(message: Control) {
       if (message.volume !== undefined) player.setVolume(message.volume);
       break;
     case 'repeat':
-      if (message.repeat) usePlayer.setState({ repeat: message.repeat });
+      if (message.repeat) player.setRepeat(message.repeat);
       break;
     case 'autoplay':
       if (message.autoplay !== undefined && message.autoplay !== player.autoplay) player.setAutoplay(message.autoplay);
