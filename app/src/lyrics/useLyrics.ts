@@ -42,28 +42,27 @@ export function useLyrics() {
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? null);
   const title = usePlayer((s) => s.nowPlaying?.title ?? '');
   const artist = usePlayer((s) => s.nowPlaying?.artist ?? '');
+  const durationSec = usePlayer((s) => s.queue[s.index]?.track.durationSec || s.nowPlaying?.durationSec || 0);
+  const album = usePlayer((s) => s.queue[s.index]?.track.album?.name ?? null);
   const only = useLyricsUi((s) => (videoId ? s.picked[videoId] : undefined));
   const downloadedPath = useDownloads((s) => (videoId ? (s.downloaded[videoId] ?? null) : null));
   const order = useLyricsSettings((s) => s.order.filter((id) => !s.disabled.includes(id)).join(','));
   const preferSyllables = useLyricsSettings((s) => s.preferSyllables);
 
   return useQuery<LyricsResult | null>({
-    queryKey: ['lyrics', videoId, title, artist, only ?? null, downloadedPath, order, preferSyllables],
+    queryKey: ['lyrics', videoId, title, artist, durationSec, album, only ?? null, downloadedPath, order, preferSyllables],
     enabled: !!videoId && !!title,
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: false,
     queryFn: () => {
-      const player = usePlayer.getState();
-      const entry = player.queue[player.index];
-      const durationSec = entry?.track.durationSec || player.nowPlaying?.durationSec || 0;
       return lookupLyrics(
         {
           videoId: videoId!,
           title,
           artist,
           durationMs: Math.round(durationSec * 1000),
-          album: entry?.track.album?.name ?? null,
+          album,
         },
         { ...(only && { only }), onSource: (source, state) => reportState(videoId!, source, state) },
       );
