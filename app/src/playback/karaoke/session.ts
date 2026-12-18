@@ -118,36 +118,44 @@ export function startKaraoke(): () => void {
 
   async function attach() {
     attachment?.abort();
-    attachment = new AbortController();
-    route = await karaokeRoute();
-    if (stopped) return;
-    if (!route) return fail();
-    ctx = route.ctx;
+    const controller = new AbortController();
+    attachment = controller;
+    const generation = usePlayer.getState().deck;
+    const nextRoute = await karaokeRoute();
+    const obsolete = () => stopped || controller.signal.aborted || generation !== usePlayer.getState().deck;
+    if (obsolete()) { if (!stopped && !controller.signal.aborted) void attach(); return; }
+    if (!nextRoute) return fail();
+    const nextContext = nextRoute.ctx;
     try {
-      if (!loadedContexts.has(ctx)) {
-        await ctx.audioWorklet.addModule(workletUrl);
-        loadedContexts.add(ctx);
+      if (!loadedContexts.has(nextContext)) {
+        await nextContext.audioWorklet.addModule(workletUrl);
+        loadedContexts.add(nextContext);
       }
     } catch (error) {
+      if (obsolete()) { if (!stopped && !controller.signal.aborted) void attach(); return; }
       console.warn('[karaoke] worklet failed to load', error);
       return fail();
     }
-    if (stopped) return;
+    if (obsolete()) { if (!stopped && !controller.signal.aborted) void attach(); return; }
+    route = nextRoute;
+    ctx = nextContext;
     node?.disconnect();
     deck?.setInsert(null);
     node = new AudioWorkletNode(ctx, 'karaoke', { outputChannelCount: [2] });
     deck = route.deck;
     deck.setInsert(node);
-    deckGeneration = usePlayer.getState().deck;
+    deckGeneration = generation;
     current = '';
     useKaraoke.setState({ latencySec: LATENCY / ctx.sampleRate });
-    for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: attachment.signal });
+    for (const event of ['play', 'seeked', 'ratechange'] as const) route.audio.addEventListener(event, anchor, { signal: controller.signal });
   }
 
   function tick() {
     if (stopped || !node) return;
     // A crossfade or a mix moved the front deck (only possible if one was already running).
     if (usePlayer.getState().deck !== deckGeneration) {
+      deck?.setInsert(null);
+      node.disconnect();
       node = null;
       void attach();
       return;
