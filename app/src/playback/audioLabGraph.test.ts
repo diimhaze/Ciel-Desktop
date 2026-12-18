@@ -44,7 +44,7 @@ describe('Audio Lab', () => {
     expect(left).not.toEqual(roomResponse(8000, .8, .7)[0]);
   });
 
-  it('routes the EQ, spatial modes, orbit and room response to the output', () => {
+  it('routes the EQ, spatial modes, orbit and room response to the output', async () => {
     for (const name of ['GainNode', 'BiquadFilterNode', 'ConvolverNode', 'OscillatorNode', 'ChannelSplitterNode',
       'ChannelMergerNode', 'DelayNode', 'IIRFilterNode', 'WaveShaperNode']) vi.stubGlobal(name, Node);
     const ctx = {
@@ -58,6 +58,7 @@ describe('Audio Lab', () => {
     graph.apply(settings);
     graph.apply({ ...settings, spatialMode: 'Crossfeed' });
     graph.apply({ ...settings, spatialMode: 'Speakers' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
     const bands = Node.nodes.filter((node) => (node.options as { type?: string } | undefined)?.type === 'peaking');
     expect(bands).toHaveLength(EQ_FREQUENCIES.length);
     expect(bands.map((node) => node.gain.value)).toEqual([-3, 2, 0, 0, 0]);

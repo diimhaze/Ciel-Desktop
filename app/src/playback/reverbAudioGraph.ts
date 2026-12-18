@@ -1,40 +1,7 @@
 import type { AudioLabSettings } from '@/state/audioLab';
+import { createRoomRenderer } from './roomRenderer';
+export { roomResponse } from './roomResponse';
 
-const COMBS = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
-const ALLPASSES = [556, 441, 341, 225];
-
-/** Render the room's stereo impulse using damped combs and all-pass filters. */
-export function roomResponse(rate: number, size: number, damping: number): [Float32Array, Float32Array] {
-  const length = Math.ceil(rate * (1.2 + 5.8 * size));
-  const feedback = .7 + .28 * size;
-  const damp = .4 * damping;
-  const render = (spread: number) => {
-    const result = new Float32Array(length);
-    for (const tuning of COMBS) {
-      const line = new Float32Array(Math.max(1, Math.round((tuning + spread) * rate / 44100)));
-      let index = 0, store = 0;
-      for (let i = 0; i < length; i++) {
-        const value = line[index]!;
-        store = value * (1 - damp) + store * damp;
-        line[index] = (i === 0 ? .03 : 0) + store * feedback;
-        result[i] = result[i]! + value;
-        if (++index === line.length) index = 0;
-      }
-    }
-    for (const tuning of ALLPASSES) {
-      const line = new Float32Array(Math.max(1, Math.round((tuning + spread) * rate / 44100)));
-      let index = 0;
-      for (let i = 0; i < length; i++) {
-        const input = result[i]!, buffered = line[index]!;
-        line[index] = input + buffered * .5;
-        result[i] = buffered - input;
-        if (++index === line.length) index = 0;
-      }
-    }
-    return result;
-  };
-  return [render(0), render(23)];
-}
 
 export function createReverbAudioGraph(ctx: AudioContext, input: AudioNode, output: AudioNode) {
   const dry = new GainNode(ctx, { gain: 1 });
@@ -54,7 +21,13 @@ export function createReverbAudioGraph(ctx: AudioContext, input: AudioNode, outp
     split.connect(cross[channel]!, channel); cross[channel]!.connect(merge, 0, 1 - channel);
   }
   merge.connect(wet); wet.connect(output);
-  let responseKey = '', timer: ReturnType<typeof setTimeout> | undefined;
+  let responseKey = '', pendingKey = '', timer: ReturnType<typeof setTimeout> | undefined;
+  const renderer = createRoomRenderer((channels) => {
+    const buffer = ctx.createBuffer(2, channels[0].length, ctx.sampleRate);
+    channels.forEach((data, i) => buffer.getChannelData(i).set(data));
+    room.buffer = buffer;
+    responseKey = pendingKey;
+  });
   function apply(settings: AudioLabSettings) {
     const smooth = (param: AudioParam, value: number) => param.setTargetAtTime(value, ctx.currentTime, .025);
     const mix = settings.reverb ? settings.reverbMix : 0;
@@ -65,22 +38,24 @@ export function createReverbAudioGraph(ctx: AudioContext, input: AudioNode, outp
     for (const gain of same) smooth(gain.gain, (1 + settings.reverbWidth) / 2);
     for (const gain of cross) smooth(gain.gain, (1 - settings.reverbWidth) / 2);
     const key = settings.reverbRoomSize + ':' + settings.reverbDamping;
-    if (!settings.reverb) { if (timer) clearTimeout(timer); timer = undefined; return; }
-    if (key === responseKey) { if (timer) clearTimeout(timer); timer = undefined; return; }
+    if (!settings.reverb || key === responseKey) {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      renderer.cancel();
+      return;
+    }
     if (timer) clearTimeout(timer);
     const render = () => {
-      const channels = roomResponse(ctx.sampleRate, settings.reverbRoomSize, settings.reverbDamping);
-      const buffer = ctx.createBuffer(2, channels[0].length, ctx.sampleRate);
-      channels.forEach((data, i) => buffer.getChannelData(i).set(data));
-      room.buffer = buffer;
-      responseKey = key;
+      pendingKey = key;
+      renderer.request(ctx.sampleRate, settings.reverbRoomSize, settings.reverbDamping);
       timer = undefined;
     };
-    // Keep the first response immediate and coalesce continuous slider changes.
+    // Start the first render immediately and coalesce continuous slider changes.
     if (!responseKey) render();
     else timer = setTimeout(render, 120);
   }
   function dispose() {
+    renderer.dispose();
     if (timer) clearTimeout(timer);
     input.disconnect(dry); input.disconnect(mono);
     for (const node of [dry, mono, delay, lowCut, room, split, merge, ...same, ...cross, wet]) node.disconnect();
